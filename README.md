@@ -830,7 +830,7 @@ Opening validates the chain identity, each frame, block digest, signatures, pare
 
 ### Validation and benchmarking
 
-`dev.staticriot.riotq.v081.V081Test` runs automatically through Maven. The Java 21 local run passed 51 checks: encrypted seed/cache opening, password rejection, tampered header/ciphertext/tag rejection, checkpoint corruption and old-journal rejection, exhaustion, exclusive ledger lock, deterministic serial/parallel results, atomic invalid-block rejection, restart replay, wrong genesis, damaged/partial records, and trusted-tip rollback detection. Unanchored rollback is deliberately demonstrated as undetected. The nine Java regression suites and Python mathematical/vector checks passed. Maven and JDK 25 remain to be verified on the maintainer's machine.
+`dev.staticriot.riotq.v081.V081Test` runs automatically through Maven. The Java 21 local run passed 51 checks: encrypted seed/cache opening, password rejection, tampered header/ciphertext/tag rejection, checkpoint corruption and old-journal rejection, exhaustion, exclusive ledger lock, deterministic serial/parallel results, atomic invalid-block rejection, restart replay, wrong genesis, damaged/partial records, and trusted-tip rollback detection. Unanchored rollback is deliberately demonstrated as undetected. The nine Java regression suites and Python mathematical/vector checks passed. The maintainer JDK 25 benchmark workloads passed; final Maven regression output remains to be verified.
 
 After Maven `clean` and `package`, run from the project root (PowerShell):
 
@@ -857,7 +857,39 @@ The 4 × 256 workload passed all 1,024 transfers. Four verification workers were
 | Ledger reopening and validated replay | 3.155 s |
 | Final recipient balance | 1,024 |
 
-Four-worker in-memory application was 2.44× as fast as the sequential total in this run. Raw data is in `research/v081-reference/`. Reopening met the preliminary 500 ms target in this environment, but the Windows result and signing P95 target remain unverified. Block signing times are aggregates, not per-transaction percentiles. Comparison is against the same immutable blocks, with alternating serial/parallel order, no dedicated block warmup, and a newly created worker pool per block. All timing results are machine-dependent.
+Four-worker in-memory application was 2.44× as fast as the sequential total in this run. Raw data is in `research/v081-reference/`. Reopening met the preliminary 500 ms target in this environment, and the Windows results below confirm this reopening target. The signing P95 target remains unverified. Block signing times are aggregates, not per-transaction percentiles. Comparison is against the same immutable blocks, with alternating serial/parallel order, no dedicated block warmup, and a newly created worker pool per block. All timing results are machine-dependent.
+
+
+### Maintainer multi-block benchmarks (Java 25/Windows 11)
+
+All four configurations reported PASS with expected recipient balances (1,024 or 4,096) and a reported replica tip for each workload. The raw reports contain 28 block rows, 7,168 synthetic transfers across separate runs, and 20 paired reopening observations. Recalculation confirmed sequential, parallel and persistent timings and throughputs, signing totals, and both reopening medians for every run. Each run has its own synthetic chain; tips need not match between independent workloads. Raw reports do not list individual replica tips or independently establish correctness of the validator.
+
+Environment: JDK 25.0.5.1, Windows 11, 12 available logical processors, 512 MiB maximum heap, offline mode, new worker pool per block, same-host file checkpoint, five paired reopening observations after one warmup, no dedicated block warmup.
+
+| Blocks × transfers | Workers | Transfers | Serial tx/s | Parallel tx/s | Persistent tx/s | Parallel speedup vs paired serial |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 × 256 | 4 | 1,024 | 360.631 | 1,230.598 | 1,196.588 | 3.41× |
+| 4 × 256 | 8 | 1,024 | 369.380 | 1,909.468 | 1,895.501 | 5.17× |
+| 4 × 256 | 12 | 1,024 | 349.910 | 2,107.785 | 2,059.775 | 6.02× |
+| 16 × 256 | 4 | 4,096 | 348.748 | 1,221.634 | 1,207.596 | 3.50× |
+
+| Workload / workers | Legacy reopen P50 (ms) | Encrypted cached reopen P50 (ms) | Reduction | Signing total (s) | Ledger replay (s) | Journal bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 × 256 / 4 | 1,391.692 | 159.059 | 88.57% | 29.129 | 2.794 | 4,101,828 |
+| 4 × 256 / 8 | 1,363.495 | 159.885 | 88.27% | 26.644 | 2.734 | 4,101,828 |
+| 4 × 256 / 12 | 1,364.402 | 153.302 | 88.76% | 27.078 | 2.917 | 4,101,828 |
+| 16 × 256 / 4 | 1,347.650 | 162.264 | 87.96% | 109.498 | 11.798 | 16,407,156 |
+
+The cached wallet median met the preliminary 500 ms reopening target in every run. Twelve workers delivered the highest measured validation throughput, about 10.4% more than eight workers in the respective 1,024-transfer runs. Four-worker in-memory throughput decreased about 0.73% when increasing the workload to 4,096 transfers; persistent throughput increased about 0.92%. This is preliminary evidence of stable throughput over the tested block counts, not a statistical guarantee. The persistent application total was 0.74–2.84% longer than the in-memory parallel total in these runs; this difference is not an isolated measurement of disk overhead.
+
+Average checkpoint-backed signing time was 26.02–28.45 ms per transfer; the 20 ms P95 target cannot be evaluated from block aggregates. Replay remains sequential and increases with history length. Each worker/workload configuration has only one reported run; no CPU utilization or repeated-run variance is available. These are offline validation rates, not live blockchain TPS, consensus capacity or a cryptographic security guarantee. Windows benchmark execution is verified; the final Maven regression output has not been supplied for this release.
+
+Raw data directories:
+
+- `research/v081-windows-jdk25-4x256-w4/`
+- `research/v081-windows-jdk25-4x256-w8/`
+- `research/v081-windows-jdk25-4x256-w12/`
+- `research/v081-windows-jdk25-16x256-w4/`
 
 ## Security and limitations
 
@@ -880,7 +912,7 @@ Report findings with synthetic examples and public test vectors. If GitHub priva
 | v0.7 | Merkle wallet, seed derivation, persistent reservation journal, external checkpoint interface, Python fixture, compatible buffer optimization, 129 checks | Research delivered; Java 21 validated |
 | v0.7.1 | Quick and extended Merkle validation, checkpoint fixture, cross-process and forced-halt tests, wallet benchmarks | Quick and smoke locally validated; full stress passed on Windows JDK 25 |
 | v0.8 | Canonical synthetic transactions and blocks, offline ledger, replay/leaf reuse rejection, benchmark | 68 local ledger checks passed; 100-transaction Linux and 100/256-transaction Windows JDK 25 workloads passed |
-| v0.8.1 | Encrypted cached wallet, local checkpoint journal, persistent ledger and parallel verification | 51 local hardening checks; 1,024-transaction workload passed on Java 21 |
+| v0.8.1 | Encrypted cached wallet, local checkpoint journal, persistent ledger and parallel verification | 51 local hardening checks; Java 21 1,024-transfer workload and four Windows JDK 25 runs (7,168 transfers) passed |
 
 ## Roadmap
 
