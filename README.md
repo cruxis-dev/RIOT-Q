@@ -744,7 +744,7 @@ A candidate must extend the current tip and height on the same chain. Each trans
 
 ### Tests and benchmark
 
-Maven `test` and `package` run `dev.staticriot.riotq.v08.V08Test`, which uses disposable randomly generated wallets. The reference Java 21 run passed 68 ledger checks: canonical round trips, signature mutation rejection, wrong chain/parent/height, insufficient balance, atomic failed-block rejection, nonce replay, valid but repeated leaf rejection using a synthetic clone, deterministic replica state, and supply conservation. All seven previous Java suites and the Python parameter/vector checks passed. Maven itself and Java 25 were not available in the reference environment for this update; the maintainer must verify the combined build. The previous Windows full Merkle stress run is preserved separately and was not rerun here.
+Maven `test` and `package` run `dev.staticriot.riotq.v08.V08Test`, which uses disposable randomly generated wallets. The reference Java 21 run passed 68 ledger checks: canonical round trips, signature mutation rejection, wrong chain/parent/height, insufficient balance, atomic failed-block rejection, nonce replay, valid but repeated leaf rejection using a synthetic clone, deterministic replica state, and supply conservation. All seven previous Java suites and the Python parameter/vector checks passed. Maven itself and Java 25 were not available in the local reference environment for this update. The maintainer subsequently completed the 100- and 256-transaction benchmarks on Windows JDK 25; the full v0.8 Maven regression log has not yet been reviewed. The previous Windows full Merkle stress run is preserved separately and was not rerun here.
 
 After Maven package, run in PowerShell from the repository root:
 
@@ -755,6 +755,34 @@ java -Xms512m -Xmx512m -cp "target/classes;target/test-classes" dev.staticriot.r
 The benchmark creates two disposable local-only wallets, signs sequential transfers of one unit, encodes one block, decodes it and applies it to the ledger. It asserts final sender balance zero, recipient balance equal to the transaction count, the next nonce and height. No real funds or live wallets are involved. Try 100 or 256 (maximum). The harness writes `target/chain-benchmarks/environment.txt`, `samples.csv`, and `summary.txt`; each run replaces these reports. Preserve them before Maven clean. Wallet setup is not included in the signing sum; signing includes local reservation, signature creation and self-verification. Apply includes signature verification, ledger transition and block hashing but excludes parse, signing, wallet initialization, disk persistence, networking and consensus. This is a single-block exploratory measurement with no dedicated warmup; no claim of actual blockchain TPS is made.
 
 Reference run: Java 21, Linux, four logical processors, 512 MiB heap; 100 transactions, 400,612-byte block, signing sum 1.328173 s, decode 6.715 ms, apply 494.446 ms, measured offline application rate 202.247 tx/s; final balances 0 and 100. Raw reports are in `research/v08-reference-100/`. A 256-transaction height-8 block is expected to contain 1,025,392 bytes by the format formula. Timing and allocation vary by machine; this benchmark does not measure peak memory or compare security-equivalent algorithms.
+
+### Windows JDK 25 maintainer benchmarks (v0.8 release)
+
+Both 100- and 256-transaction offline single-block workloads passed on Windows 11, Java 25.0.5.1, 12 logical processors and a 512 MiB maximum heap, using disposable local-only wallets and no dedicated warmup. Raw reports are preserved in [`research/v08-windows-jdk25-100/`](research/v08-windows-jdk25-100/) and [`research/v08-windows-jdk25-256/`](research/v08-windows-jdk25-256/).
+
+| Metric | 100 transactions | 256 transactions |
+| --- | ---: | ---: |
+| Block size (bytes) | 400,612 | 1,025,392 |
+| Signing sum (s) | 1.8783378 | 4.8435078 |
+| Decode (ms) | 0.6275 | 1.5557 |
+| Apply (ms) | 284.4174 | 743.4716 |
+| Signing throughput (tx/s) | 53.239 | 52.854 |
+| Offline application throughput (tx/s) | 351.596 | 344.331 |
+| Final sender balance | 0 | 0 |
+| Final recipient balance | 100 | 256 |
+| Result | PASS | PASS |
+
+| Signing latency (ms; nearest rank) | 100 transactions | 256 transactions |
+| --- | ---: | ---: |
+| Minimum | 17.5088 | 17.7891 |
+| P50 | 18.5952 | 18.7380 |
+| P95 | 21.0257 | 20.8488 |
+| P99 | 24.0787 | 22.4759 |
+| Maximum | 24.2727 | 25.2109 |
+
+The two raw CSV files contain 100 and 256 rows respectively, with unique consecutive zero-based indices, a 4,001-byte transaction size in every row, and exact agreement between the summed signing times and the summaries. The application throughput was independently recomputed from the elapsed apply time. Both workloads exceed the proposed local signing P95 target of 20 ms slightly. Application throughput differs by roughly 2.1% between runs; this is exploratory evidence, not a demonstrated scaling law. Each block-size configuration was measured once, so no run-to-run uncertainty or statistically reliable performance improvement is established.
+
+These results confirm execution of the blockchain benchmark on JDK 25, including a full-capacity block, but are not a substitute for a complete Maven regression run. They exclude networking, consensus and persistent ledger storage, do not establish network TPS or security equivalence, and are not evidence of quantum resistance. No new cryptographic implementation or wire-format changes accompany this documentation update.
 
 ### Deferred work and release gate
 
@@ -780,7 +808,7 @@ Report findings with synthetic examples and public test vectors. If GitHub priva
 | v0.6 | Reproducible benchmark harness, CSV reports, optional JCA baselines, payload model, Maven update and 234 benchmark checks | Java 21 and maintainer JDK 25 benchmark runs recorded |
 | v0.7 | Merkle wallet, seed derivation, persistent reservation journal, external checkpoint interface, Python fixture, compatible buffer optimization, 129 checks | Research delivered; Java 21 validated |
 | v0.7.1 | Quick and extended Merkle validation, checkpoint fixture, cross-process and forced-halt tests, wallet benchmarks | Quick and smoke locally validated; full stress passed on Windows JDK 25 |
-| v0.8 | Canonical synthetic transactions and blocks, offline ledger, replay/leaf reuse rejection, benchmark | 68 local ledger checks and 100-transaction reference workload passed |
+| v0.8 | Canonical synthetic transactions and blocks, offline ledger, replay/leaf reuse rejection, benchmark | 68 local ledger checks passed; 100-transaction Linux and 100/256-transaction Windows JDK 25 workloads passed |
 
 ## Roadmap
 

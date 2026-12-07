@@ -1,0 +1,5 @@
+java=25.0.5.1
+os=Windows 11
+processors=12
+max_heap=536870912
+mode=offline single block, local-only disposable wallet, no dedicated warmup
