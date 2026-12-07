@@ -1,0 +1,9 @@
+mode=full
+checks=22234
+result=PASS
+exhaustion=256
+thread_signatures=32
+process_signatures=16
+crash=halt after checkpoint CAS
+fuzz_mutations=1000
+rollback=checkpoint fixture rejected old journal

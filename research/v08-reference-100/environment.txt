@@ -1,0 +1,5 @@
+java=21.0.12.1
+os=Linux
+processors=4
+max_heap=536870912
+mode=offline single block, local-only disposable wallet, no dedicated warmup

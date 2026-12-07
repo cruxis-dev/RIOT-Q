@@ -1,4 +1,4 @@
-name: RIOT-Q regression tests (v0.7.1)
+name: RIOT-Q regression tests (v0.8)
 on: [push, pull_request]
 permissions:
   contents: read
@@ -30,3 +30,4 @@ jobs:
           java -cp 'out:src/test/resources' dev.staticriot.riotq.v06.V06Test
           java -cp 'out:src/test/resources' dev.staticriot.riotq.v07.V07Test
           java -cp 'out:src/test/resources' dev.staticriot.riotq.v07.MerkleValidation quick
+          java -cp 'out:src/test/resources' dev.staticriot.riotq.v08.V08Test

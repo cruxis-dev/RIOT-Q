@@ -1,0 +1,18 @@
+RIOT-Q v0.8 reference validation (OpenJDK 21.0.12.1, Linux)
+Compiled combined source tree using javac --release 21; Maven unavailable.
+SelfTest: 2280
+AdversarialTest: 162
+Parameter study: 132
+V04Test: 3339
+V05Test: 3067
+V06Test: 234 (ML-DSA unavailable)
+V07Test: 129
+MerkleValidation quick: 184
+V08Test: 68
+Total Java checks: 9463; with Python parameter checks: 9595.
+Independent v0.5 and v0.7 Python vector checks reproduced.
+ChainBenchmark 100: PASS, 400612 bytes, final balances 0 and 100.
+Raw results: v08-reference-100/.
+Previous maintainer full v0.7.1 stress run preserved under v071-windows-jdk25/; not rerun for v0.8.
+Java 25 and Maven lifecycle for v0.8 pending maintainer verification.
+Passing tests is not a security proof.
