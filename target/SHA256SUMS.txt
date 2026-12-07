@@ -1,0 +1,1 @@
+1caff30f830c1453ace615e9c64e83a0f5df45adae9c979bf6e3306ef83c1356  riot-q-research-0.7.1-alpha.jar
