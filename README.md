@@ -2,7 +2,7 @@
 
 ### Experimental post-quantum signatures for digital assets
 
-![Research version](https://img.shields.io/badge/research-v0.5--alpha-16803c)
+![Research version](https://img.shields.io/badge/research-v0.6--alpha-16803c)
 ![Java](https://img.shields.io/badge/Java-21%2B-007396)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Security](https://img.shields.io/badge/security-unaudited-orange)
@@ -30,6 +30,7 @@ A sufficiently capable fault-tolerant quantum computer would threaten elliptic-c
 - [v0.3 — Mathematical parameter study](#v03--mathematical-parameter-study)
 - [v0.4 — CS384 and PG384 specification](#v04--cs384-and-pg384-specification)
 - [v0.5 — Rank-spread encoding and wide commitments](#v05--rank-spread-encoding-and-wide-commitments)
+- [v0.6 — Performance benchmarks](#v06--performance-benchmarks)
 - [Security and limitations](#security-and-limitations)
 - [Changelog](#changelog)
 - [Roadmap](#roadmap)
@@ -38,7 +39,7 @@ A sufficiently capable fault-tolerant quantum computer would threaten elliptic-c
 
 ## Current status and profiles
 
-Research milestone: **v0.5-alpha**. This is the research milestone, not the Maven artifact version (the supplied `pom.xml` still declares `0.1.0-alpha`).
+Research milestone: **v0.6-alpha**. Maven artifact: `dev.staticriot:riot-q-research:0.6.0-alpha`. All six earlier signature profiles and their wire formats are unchanged. v0.6 adds a benchmark harness and regression checks, not a new cryptographic construction.
 
 | Parameter | PMCS-v1 | CS384 | PG384 |
 | --- | ---: | ---: | ---: |
@@ -87,7 +88,7 @@ None of these objectives is a claim of achieved security or production readiness
 
 ## Build and test
 
-Requirements: JDK 21 or later; IntelliJ IDEA is optional. Python 3 is optional for the mathematical study and independent reference vectors. Run commands from the repository root, where `pom.xml` is located. The tests are executable Java classes, not JUnit tests; `mvn test` alone is not a substitute for running them.
+Requirements: JDK 21 or later; IntelliJ IDEA is optional. Python 3 is optional for the mathematical study and independent reference vectors. Run commands from the repository root, where `pom.xml` is located. The tests are executable Java classes, not JUnit tests. The updated POM binds all five Java suites to the Maven test phase using the Exec Maven plugin. In IntelliJ, reload Maven and run Lifecycle → clean, then test or package. With Maven installed, `mvn clean test` or `mvn clean package` is equivalent. The JAR is `target/riot-q-research-0.6.0-alpha.jar`; benchmarks live in test sources and are not shipped in the library. Python checks remain separate. The XML was checked but Maven itself was unavailable in the reference environment; validate the build locally.
 
 ### Windows PowerShell
 
@@ -113,6 +114,7 @@ java -cp "out;src/test/resources" dev.staticriot.riotq.SelfTest
 java -cp "out;src/test/resources" dev.staticriot.riotq.AdversarialTest
 java -cp "out;src/test/resources" dev.staticriot.riotq.v04.V04Test
 java -cp "out;src/test/resources" dev.staticriot.riotq.v05.V05Test
+java -cp "out;src/test/resources" dev.staticriot.riotq.v06.V06Test
 ```
 
 Optional Python checks:
@@ -133,6 +135,7 @@ java -cp 'out:src/test/resources' dev.staticriot.riotq.SelfTest
 java -cp 'out:src/test/resources' dev.staticriot.riotq.AdversarialTest
 java -cp 'out:src/test/resources' dev.staticriot.riotq.v04.V04Test
 java -cp 'out:src/test/resources' dev.staticriot.riotq.v05.V05Test
+java -cp 'out:src/test/resources' dev.staticriot.riotq.v06.V06Test
 python3 tools/reference_vectors.py --check
 python3 tools/parameter_study.py
 python3 tools/v04_vectors.py --check
@@ -148,7 +151,8 @@ python3 tools/v05_vectors.py --check
 | Python parameter study | 132 | Passed, plus parameter assertions |
 | V04Test | 3,339 | Passed |
 | V05Test | 3,067 | Passed |
-| **Total counted checks** | **8,980** | **Passed in recorded local runs** |
+| V06Test | 234 | Passed on Java 21 (provider-dependent) |
+| **Total counted checks** | **9,214** | **Passed in recorded local runs** |
 
 The original and adversarial suites were also reproduced on the maintainer's Windows machine. The supplied v0.4 and v0.5 results record OpenJDK 21.0.12.1 and Python 3.13.5. GitHub Actions is configured for Java 21 and 25; this README does not claim that GitHub CI or the maintainer's v0.4 or v0.5 Windows runs have been verified. Python reference implementations reproduce deterministic public test vectors; this is cross-implementation checking, not independent third-party review.
 
@@ -167,7 +171,9 @@ BCS384: 1600-byte signature, 64-byte public key, 6375 transitions
 BPG384: 2240-byte signature, 64-byte public key, 8925 transitions
 BPG384_WIDE: 3360-byte signature, 80-byte public key, 8925 transitions
 Passed 3067 v0.5 checks (not a security proof).
+Passed 234 v0.6 benchmark checks (provider-dependent count; not a security proof).
 ```
+The v0.6 test also prints a small smoke benchmark. Its assertion count is 234 with seven available profiles and 327 with ten; other counts are possible depending on providers. Do not interpret smoke timings as warmed benchmark results.
 
 ## Project structure
 
@@ -191,7 +197,10 @@ RIOT-Q/
 │   ├── SelfTest.java
 │   ├── AdversarialTest.java
 │   ├── v04/V04Test.java
-│   └── v05/V05Test.java
+│   ├── v05/V05Test.java
+│   └── v06/
+│       ├── Benchmark.java
+│       └── V06Test.java
 ├── src/test/resources/riotq/
 │   ├── pmcs-v1.properties
 │   ├── v04.properties
@@ -201,7 +210,7 @@ RIOT-Q/
 │   ├── parameter_study.py
 │   ├── v04_vectors.py
 │   └── v05_vectors.py
-├── research/                  # raw test logs
+├── research/                  # raw test logs and v06-reference CSVs
 ├── pom.xml
 ├── LICENSE
 └── README.md
@@ -462,6 +471,72 @@ The encoding lemma prevents forging **only by advancing the actual disclosed cha
 
 Next: benchmark time, memory and bandwidth fairly against prior art, investigate adversarially selected digests and refine the formal reduction. Do not select a production profile on the basis of first-coordinate support alone. No reusable wallet, transaction protocol, or 1 KB signature is delivered in this milestone. Originality of the specific rank-spread/grouping combination is not established.
 
+## v0.6 — Performance benchmarks
+
+### Scope and methodology
+
+`dev.staticriot.riotq.v06.Benchmark` is a dependency-free, single-thread exploratory benchmark (not JMH). It measures all six RIOT-Q profiles and JCA Ed25519; ML-DSA-44/65/87 are included automatically if the installed JCA providers support their names (standard JDK 24+, including JDK 25). It uses the JDK's implementations strictly as comparators, not in RIOT-Q itself. No production signing code or wire format changed. Ed25519 is a classical comparison, not a post-quantum candidate. ML-DSA is standardized under FIPS 204; RIOT-Q has no established security level. No comparisons at equivalent security or key lifetime are implied.
+
+Each sample generates a fresh key, signs once and verifies the result. The public-key retrieval/encoding and API wrapper construction are included in key generation. For JCA algorithms the benchmark creates a new KeyPairGenerator for each key and new Signature instances for sign and verify; the provider lookup is included. Verification uses the in-memory public-key object for JCA, whereas RIOT-Q accepts its raw public-key bytes. No network, disk, consensus, transaction serialization or key-decoding latency is measured. All profiles receive the same deterministic synthetic message per sample, with independently generated random keys. Warmup samples are discarded; profile order rotates each iteration. A separate positive/modified-message smoke check runs before the timed loop. Timing uses `System.nanoTime`; p50 and p95 use nearest-rank percentiles. Allocation counts use the optional HotSpot thread allocation counter, and `-1` means unavailable. Allocated bytes are cumulative heap allocation traffic, not retained heap, peak memory, RSS or secret memory exposure. The benchmark excludes measurement logging from the operation timings. GC/JIT/scheduling still affect the numbers. It does not measure constant-time behavior, energy or multithread throughput.
+
+### Run the benchmark
+
+In IntelliJ, open `Benchmark.java`, run its main method, and set program arguments in Run → Edit Configurations if desired. Set the working directory to the project root and use the test classpath. Arguments in order: warmup iterations per profile, measured samples per profile, message bytes, output directory. Defaults are `20 100 256 target/benchmarks`. Limits: 0–10,000 warmups; 1–10,000 samples; 8–1,048,576 message bytes. Each run overwrites the three report files in its chosen directory; use a different directory per run.
+
+PowerShell, after Maven `test-compile` or `package`:
+
+```powershell
+java -Xms512m -Xmx512m -cp "target/classes;target/test-classes" dev.staticriot.riotq.v06.Benchmark 20 100 256 target/benchmarks
+```
+
+Bash, after Maven `test-compile` or `package`:
+
+```bash
+java -Xms512m -Xmx512m -cp 'target/classes:target/test-classes' dev.staticriot.riotq.v06.Benchmark 20 100 256 target/benchmarks
+```
+
+If you compiled manually to `out`, substitute `out` for the classpath. Run on JDK 25 to enable ML-DSA comparisons if the providers are available. For more credible comparisons repeat in fresh JVMs, increase warmup and measurement counts (e.g. `100 500 256`), keep heap/CPU settings consistent, and record CPU model, JVM/provider versions and system load. Try 32-byte, 256-byte and 1,024-byte messages in different output directories. Do not benchmark live wallet keys or transactions.
+
+Reports: `samples.csv` (one measured sample per row), `summary.csv` (p50/p95 timing in ns, median allocation bytes, and payload bytes for 1,000 transactions), `environment.txt` (runtime, options, provider and skip information). The output contains no keys or signatures. Source for the example below: [`research/v06-reference/summary.csv`](research/v06-reference/summary.csv), [`samples.csv`](research/v06-reference/samples.csv), [`environment.txt`](research/v06-reference/environment.txt).
+
+### Reference results — single exploratory Java 21 run
+
+Linux x86-64 virtualized host, AMD EPYC 9V74 CPU as reported by container, OpenJDK 21.0.12.1, G1 GC, 512 MiB fixed heap, 20 warmups and 100 measured iterations per profile, 256-byte messages, seven profiles (700 measured samples). ML-DSA was unavailable and skipped; no measured ML-DSA timings are claimed. Results vary by hardware and provider. All times are milliseconds.
+
+| Profile | Keygen p50 / p95 | Sign p50 / p95 | Verify p50 / p95 | Sign alloc p50 (bytes) | Signature bytes | Public-key bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PMCS-v1 | 2.981 / 3.981 | 1.455 / 2.006 | 1.428 / 1.923 | 523,616 | 2,560 | 64 |
+| CS384 | 1.934 / 2.373 | 1.194 / 1.447 | 1.122 / 1.468 | 847,248 | 1,600 | 64 |
+| PG384 | 2.685 / 3.530 | 1.500 / 1.846 | 1.466 / 1.901 | 939,176 | 2,240 | 64 |
+| BCS384 | 1.936 / 2.565 | 1.182 / 1.832 | 1.121 / 1.504 | 854,920 | 1,600 | 64 |
+| BPG384 | 2.694 / 3.034 | 1.497 / 1.945 | 1.484 / 2.091 | 963,336 | 2,240 | 64 |
+| BPG384_WIDE | 4.617 / 6.752 | 2.426 / 3.565 | 2.440 / 4.126 | 1,116,672 | 3,360 | 80 |
+| Ed25519 | 0.451 / 0.628 | 0.727 / 1.020 | 0.786 / 1.131 | 15,600 | 64 | 44 |
+
+RIOT-Q public keys are raw format. Ed25519 reports its X.509 SPKI encoding (44 bytes here; the raw key is 32 bytes). JCA ML-DSA also reports SPKI length, not standardized raw key length. Do not compare encoded keys as if they were the same representation. BCS384 and CS384 are close in this particular run; no reliable rank-spread performance improvement is established. BPG384_WIDE is slower and larger here, while its increased hash width is not proof of greater security. Allocation traffic is considerable, motivating future profiling of digest loops and big-integer encoding. No cryptographic optimization is applied in this release.
+
+### Blockchain payload model
+
+Assume exactly one signature and one complete raw public key per transaction, and no Merkle authentication path, script, transaction body, protocol framing or address overhead. Multiply by 1,000 for the illustrative aggregate; decimal MB = 1,000,000 bytes. RIOT-Q still requires fresh one-time keys, so a future many-time architecture will add overhead not captured here. The following reference sizes are raw format for all algorithms (not SPKI):
+
+| Algorithm | Signature (B) | Raw public key (B) | Payload per 1,000 transactions (MB) |
+| --- | ---: | ---: | ---: |
+| PMCS-v1 | 2,560 | 64 | 2.624 |
+| CS384 / BCS384 | 1,600 | 64 | 1.664 |
+| PG384 / BPG384 | 2,240 | 64 | 2.304 |
+| BPG384_WIDE | 3,360 | 80 | 3.440 |
+| Ed25519 | 64 | 32 | 0.096 |
+| ML-DSA-44 | 2,420 | 1,312 | 3.732 |
+| ML-DSA-65 | 3,309 | 1,952 | 5.261 |
+| ML-DSA-87 | 4,627 | 2,592 | 7.219 |
+| SLH-DSA-SHA2-128s | 7,856 | 32 | 7.888 |
+
+The standardized ML-DSA/SLH-DSA sizes are specification values, not measured latencies. One-time RIOT-Q profiles and reusable standardized signatures are not security-equivalent. This payload model is not a prediction of transaction fees or actual chain capacity. The CSVs use the actual measured public-key representation instead of raw standardized sizes; hence the Ed25519 CSV total is 0.108 MB, not 0.096 MB.
+
+### Validation and next gate
+
+All preceding Java suites and the Python parameter study passed again. V06Test checks percentile arithmetic, allocation sentinel values, deterministic message fixtures, report row counts, valid signing and modified-message rejection through smoke checks, expected signature sizes and payload arithmetic. The counted checks are bookkeeping assertions, not a measure of cryptographic strength. 234 checks passed with seven providers; the total is provider-dependent. Reference logs are in `research/TEST-RESULTS-v0.6.txt`. Java 25, Maven execution, GitHub CI and the maintainer's current checkout have not been verified here. Before many-time wallet research, prioritize formal one-time security analysis and measure authentication-path overhead; do not infer security from speed. All current profiles remain experimental and one-time only.
+
 ## Security and limitations
 
 **Never use these signatures with actual funds or live transactions.** Current key objects are one-time only. In-memory synchronization cannot prevent key duplication, state rollback, crash recovery or backup restoration. No durable key store, private-key serialization, chain identifier binding, replay protection, address format, consensus integration or side-channel hardening has been implemented. JVM memory erasure is best effort. SHA-384 message digests do not establish 128-bit overall quantum security. Most profiles still have 256-bit chain and commitment outputs; BPG384_WIDE uses 384-bit outputs, but no complete reduction exists for any profile.
@@ -479,13 +554,14 @@ Report findings with synthetic examples and public test vectors. If GitHub priva
 | v0.3 | Exact antichain capacity study, digest-width analysis, theoretical size/cost limits and 132 enumeration checks; no wire-format changes | Research delivered |
 | v0.4 | CS384 and PG384, exact central-rank encoding, SHA-384 message digests, independent fixtures, 3,339 new checks, documented encoding bias | Research delivered; local Java 21 run recorded |
 | v0.5 | Rank spreading, exact prefix-distribution analysis, BCS384/BPG384/wide profiles, 3,067 new checks, refined security model | Research delivered; local Java 21 run recorded |
+| v0.6 | Reproducible benchmark harness, CSV reports, optional JCA baselines, payload model, Maven update and 234 benchmark checks | Research delivered; local Java 21 run recorded |
 
 ## Roadmap
 
 | Version | Planned research milestone |
 | --- | --- |
 | v0.5 | Rank-spread encoding and security-model refinement (delivered); adversarial analysis remains ongoing |
-| v0.6 | Reproducible performance and resource-use benchmarks, comparison with established schemes |
+| v0.6 | Reproducible performance and resource-use benchmarks (delivered); JDK 25 ML-DSA measurements pending |
 | v0.7 | Investigate many-time signatures and durable state architecture, conditional on primitive security |
 | v0.8 | Isolated test-chain / synthetic wallet integration, conditional on previous results |
 | v0.9 | Scientific whitepaper, prior-art assessment and independent peer review |
@@ -495,7 +571,7 @@ The roadmap may change in response to cryptanalysis. Rejecting a weak candidate 
 
 ### Publishing updates (GitHub Desktop)
 
-Extract the update into the existing repository root. Replace the root README with the consolidated version; the update does not replace existing Java profiles or remove historical documents. In GitHub Desktop, review Changes (exclude `out/` and `target/`), commit to the current branch and click Push origin. Suggested v0.5 summary: `RIOT-Q v0.5 - Rank-spread encoding and wide commitments`. No Git CLI is required. GitHub's Security tab may continue to use an existing `SECURITY.md`; its warning remains valid. The README is the central release documentation.
+Extract the update into the existing repository root. Replace the root README with the consolidated version; the update does not replace existing Java profiles or remove historical documents. In GitHub Desktop, review Changes (exclude `out/` and `target/`), commit to the current branch and click Push origin. Suggested v0.6 summary: `RIOT-Q v0.6 - Performance benchmarks and comparison framework`. Build with Maven package, verify tests, then manually publish the JAR on GitHub Releases as a pre-release. No automated publishing, tagging or release creation is configured. The updated existing CI workflow runs tests only. No Git CLI is required. GitHub's Security tab may continue to use an existing `SECURITY.md`; its warning remains valid. The README is the central release documentation.
 
 ## Contributing and license
 
@@ -512,6 +588,8 @@ These sources provide context and prior art, not endorsement of RIOT-Q.
 - [Revisiting the Constant-sum Winternitz One-time Signature with Applications to SPHINCS+ and XMSS](https://eprint.iacr.org/2023/850).
 - [NIST SP 800-208 — Recommendation for Stateful Hash-Based Signature Schemes](https://csrc.nist.gov/pubs/sp/800/208/final).
 - [RFC 8391 — XMSS](https://www.rfc-editor.org/rfc/rfc8391).
+- [NIST FIPS 204 — Module-Lattice-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/204/final).
+- [Java 25 Security Standard Algorithm Names](https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html).
 - [NIST FIPS 205 — Stateless Hash-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/205/final).
 - [Brassard, Høyer and Tapp — Quantum Algorithm for the Collision Problem](https://arxiv.org/abs/quant-ph/9705002).
 - [DAG signature research](https://crypto.ethz.ch/publications/BleMau94.html).

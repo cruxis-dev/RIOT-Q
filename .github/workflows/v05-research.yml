@@ -1,4 +1,4 @@
-name: RIOT-Q v0.5 research
+name: RIOT-Q regression tests (v0.6)
 on: [push, pull_request]
 permissions:
   contents: read
@@ -25,3 +25,4 @@ jobs:
           java -cp 'out:src/test/resources' dev.staticriot.riotq.AdversarialTest
           java -cp 'out:src/test/resources' dev.staticriot.riotq.v04.V04Test
           java -cp 'out:src/test/resources' dev.staticriot.riotq.v05.V05Test
+          java -cp 'out:src/test/resources' dev.staticriot.riotq.v06.V06Test
