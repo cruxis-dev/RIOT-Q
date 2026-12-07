@@ -1,0 +1,16 @@
+132 exact enumeration checks passed (not a security proof).
+bits  positions  min_chains  signature_B  center_sign_hashes  center_verify_hashes
+ 256         16          66         2112                 495                   495
+ 256        256          34         1088                4335                  4335
+ 256       4096          23          736               47092                 47093
+ 256       8192          21          672               86005                 86006
+ 384         16          98         3136                 735                   735
+ 384        256          50         1600                6375                  6375
+ 384       4096          34         1088               69615                 69615
+ 384       8192          31          992              126960                126961
+
+32-chain capacity (1024 bytes with 32-byte blocks):
+  256 positions: log2(capacity)=245.960; supports all 384-bit digests: False
+ 4096 positions: log2(capacity)=369.960; supports all 384-bit digests: False
+ 8192 positions: log2(capacity)=400.960; supports all 384-bit digests: True
+Parameter assertions passed.
