@@ -1,30 +1,422 @@
-# RIOT-Q research prototype 0.1
+# RIOT-Q
 
-**Experimental, unaudited, one-time signature candidate. Never use for real funds or production.**
+### Experimental post-quantum signatures for digital assets
 
-Independent Java implementation of a candidate combining polynomial evaluation over GF(256) with mirrored hash chains. The underlying ingredients are established; novelty of the combination has not been established. This is not a standardized algorithm, nor a security proof or claim of 128-bit quantum security.
+![Research version](https://img.shields.io/badge/research-v0.4--alpha-16803c)
+![Java](https://img.shields.io/badge/Java-21%2B-007396)
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Security](https://img.shields.io/badge/security-unaudited-orange)
 
-## Run (Java 21+)
+**An open-source cryptographic research project by Static Riot.**
 
-Linux/macOS:
+> [!WARNING]
+> RIOT-Q is experimental and unaudited. No security level has been established. Do not use any RIOT-Q profile to protect real funds, sign live cryptocurrency transactions, or secure production systems. All current profiles are strictly one-time signatures. Passing tests is not a security proof.
+
+## Overview
+
+RIOT-Q investigates custom hash-based digital signature constructions for cryptocurrency wallets, transaction authorization and blockchain verification. Its central research question is whether polynomial encodings and constant-sum hash-chain constructions can offer useful signature-size, computational-cost and security trade-offs relative to existing post-quantum schemes.
+
+The project independently implements its mathematical encoding and signature composition in Java. SHA-256, SHA-384, secure randomness and finite-field mathematics are established primitives, not inventions of RIOT-Q. The originality of the overall constructions remains to be established through literature review and independent analysis. No external runtime libraries are required.
+
+A sufficiently capable fault-tolerant quantum computer would threaten elliptic-curve signatures such as ECDSA and Schnorr. Hash-based signatures are a different approach, but using a hash function alone does not establish quantum resistance. RIOT-Q targets resistance against known quantum attacks, not a guarantee of being quantum-proof. Existing blockchains would require compatible protocol changes or other supported integration mechanisms before adopting a new signature scheme.
+
+## Contents
+
+- [Current status and profiles](#current-status-and-profiles)
+- [Build and test](#build-and-test)
+- [Project structure](#project-structure)
+- [PMCS-v1 specification](#pmcs-v1-specification)
+- [v0.2 — Initial cryptanalysis](#v02--initial-cryptanalysis)
+- [v0.3 — Mathematical parameter study](#v03--mathematical-parameter-study)
+- [v0.4 — CS384 and PG384 specification](#v04--cs384-and-pg384-specification)
+- [Security and limitations](#security-and-limitations)
+- [Changelog](#changelog)
+- [Roadmap](#roadmap)
+- [Contributing and license](#contributing-and-license)
+- [References](#references)
+
+## Current status and profiles
+
+Research milestone: **v0.4-alpha**. This is the research milestone, not the Maven artifact version (the supplied `pom.xml` still declares `0.1.0-alpha`).
+
+| Parameter | PMCS-v1 | CS384 | PG384 |
+| --- | ---: | ---: | ---: |
+| Message digest | SHA-256 | SHA-384 | SHA-384 |
+| Chain hash / commitment | SHA-256 | SHA-256 | SHA-256 |
+| Chain count | 80 | 50 | 70 |
+| Positions per chain | 256 | 256 | 256 |
+| Chain block | 32 B | 32 B | 32 B |
+| Public key | 64 B | 64 B | 64 B |
+| Signature | 2,560 B | 1,600 B | 2,240 B |
+| Key generation transitions | 20,400 | 12,750 | 17,850 |
+| Signing transitions | 10,200 | 6,375 | 8,925 |
+| Verification transitions | 10,200 | 6,375 | 8,925 |
+| Minimum directed decreases (lower bound) | 9 | 1 | 2 |
+| One-time keys | Yes | Yes | Yes |
+| Established security level | None | None | None |
+
+CS384 reduces the signature size by 37.5% and PG384 by 12.5% relative to PMCS-v1. These are byte-count comparisons, not comparisons at an equivalent security level. Transition counts exclude hashing overhead outside the chains, encoding and allocations; they are not timing measurements. The original PMCS-v1 wire format remains unchanged.
+
+### Research objectives
+
+- Investigate a defensible 128-bit post-quantum security target with an explicit adversarial model.
+- Explore signatures of 1,024 bytes or less, if compatible with justified security.
+- Retain compact public keys, reproducible tests and zero third-party runtime dependencies.
+- Develop safe many-time signing and wallet integration only after security analysis supports the underlying primitive.
+- Publish specifications, negative results, comparisons and independent review openly.
+
+None of these objectives is a claim of achieved security or production readiness.
+
+## Build and test
+
+Requirements: JDK 21 or later; IntelliJ IDEA is optional. Python 3 is optional for the mathematical study and independent reference vectors. Run commands from the repository root, where `pom.xml` is located. The tests are executable Java classes, not JUnit tests; `mvn test` alone is not a substitute for running them.
+
+### Windows PowerShell
+
+If `java` is not recognized, configure the current terminal session using your installed JDK (adjust the folder to match your installation):
+
+```powershell
+Get-ChildItem "$env:USERPROFILE\.jdks" -Directory
+# Example only: use your actual JDK folder name
+$env:JAVA_HOME = "$env:USERPROFILE\.jdks\temurin-25.0.5.1"
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+java -version
+javac -version
 ```
+
+Compile and run all Java suites:
+
+```powershell
+New-Item -ItemType Directory -Force out | Out-Null
+$sources = Get-ChildItem src/main/java,src/test/java -Recurse -Filter *.java | ForEach-Object { $_.FullName }
+javac -d out $sources
+if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
+java -cp "out;src/test/resources" dev.staticriot.riotq.SelfTest
+java -cp "out;src/test/resources" dev.staticriot.riotq.AdversarialTest
+java -cp "out;src/test/resources" dev.staticriot.riotq.v04.V04Test
+```
+
+Optional Python checks:
+
+```powershell
+py -3 tools/reference_vectors.py --check
+py -3 tools/parameter_study.py
+py -3 tools/v04_vectors.py --check
+```
+
+### Linux / macOS (Bash)
+
+```bash
 mkdir -p out
-javac -d out src/main/java/dev/staticriot/riotq/RiotQ.java src/test/java/dev/staticriot/riotq/SelfTest.java
-java -cp out dev.staticriot.riotq.SelfTest
+find src/main/java src/test/java -name '*.java' -print0 | xargs -0 javac -d out
+java -cp 'out:src/test/resources' dev.staticriot.riotq.SelfTest
+java -cp 'out:src/test/resources' dev.staticriot.riotq.AdversarialTest
+java -cp 'out:src/test/resources' dev.staticriot.riotq.v04.V04Test
+python3 tools/reference_vectors.py --check
+python3 tools/parameter_study.py
+python3 tools/v04_vectors.py --check
 ```
-Windows PowerShell: use the same commands (replace `mkdir -p out` with `New-Item -ItemType Directory -Force out`). IntelliJ: open folder, mark src/main/java and src/test/java as source roots, run SelfTest.main.
 
-## Candidate specification
+### Recorded test results
 
-All hashes SHA-256; domain prefix hex 52510001. Public salt 32 random bytes, 80 independent random 32-byte secrets. Hash function H(tag,salt,data) = SHA-256(prefix || tag byte || salt || data). Message digest uses tag 1. Interpret digest bytes in increasing polynomial coefficient order over GF(256) with modulus 0x11d. Evaluate at field elements 1..40. For each y, output positions y and 255-y. Chain i, step j uses tag 2 and data byte(i)||byte(j)||previous 32 bytes. Endpoints are reached after 255 steps. Public key = salt || H(3,salt, concatenated endpoints in order). Signature = ordered concatenation of chain values at encoded positions. Verify by computing remaining chain steps and comparing the endpoint commitment. Fixed signature 2560 bytes; public key 64 bytes; 10200 chain hashes each for sign and verify; 20400 for key generation. Other hashes excluded.
+| Suite | Checks | Recorded result |
+| --- | ---: | --- |
+| SelfTest | 2,280 | Passed |
+| AdversarialTest | 162 | Passed, including expected synthetic key-reuse failure |
+| Python parameter study | 132 | Passed, plus parameter assertions |
+| V04Test | 3,339 | Passed |
+| **Total counted checks** | **5,913** | **Passed in recorded local runs** |
 
-A nonzero polynomial of degree at most 31 has at most 31 roots, so distinct digests differ at at least 9 evaluation points. Mirroring means at least 9 chain positions must go backwards and at least 9 forwards for any distinct digest. This is a combinatorial property, not a proof of signature unforgeability or additive security. The prototype does not handle collisions, quantum reductions, side channels, persistent state, concurrency across processes, wallet backup, blockchain serialization or key migration. One-time keys must never sign two different messages, including unconfirmed transactions and replacement transactions. A synchronized in-memory guard is only a demo and cannot secure backup/restore. Java memory clearing is best effort. SHA-256 is not a claim of 128-bit quantum collision resistance. No performance or size superiority is claimed.
+The original and adversarial suites were also reproduced on the maintainer's Windows machine. The supplied v0.4 results record OpenJDK 21.0.12.1 and Python 3.13.5. GitHub Actions is configured for Java 21 and 25; this README does not claim that GitHub CI or the maintainer's v0.4 Windows run has been verified. Python reference implementations reproduce deterministic public test vectors; this is cross-implementation checking, not independent third-party review.
 
-## Prior art to investigate
-- Winternitz, constant-sum WOTS and WOTS+C: https://eprint.iacr.org/2023/850
-- DAG signature theory: https://crypto.ethz.ch/publications/BleMau94.html
-- Hash-based signature literature: https://doi.org/10.1186/s42400-022-00117-w
-- Bitcoin migration proposal: https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki
+Expected Java output:
 
-## Research next steps
-Review related literature on error-correcting-code encodings, formalize one-time EUF-CMA in the quantum random oracle model, model multi-signature leakage, benchmark against standardized signatures and optimize only after analysis. Do not deploy on mainnet.
+```text
+Passed 2280 checks (not a security proof).
+Passed 162 adversarial assertions (includes expected key-reuse vulnerability; not a security proof).
+Synthetic reuse fixture: 16 exposures, 22 target candidates.
+CS384: 1600 signature bytes; 6375 chain transitions per sign/verify; directed distance >= 1
+PG384: 2240 signature bytes; 8925 chain transitions per sign/verify; directed distance >= 2
+Passed 3339 v0.4 checks (not a security proof).
+```
+
+## Project structure
+
+The single root README is the canonical human-readable documentation for all research releases. Historical Markdown reports may be retained in Git history; executable tests, vectors, CI configuration, raw test logs and the license remain separate files.
+
+```text
+RIOT-Q/
+├── .github/workflows/
+│   ├── research-tests.yml
+│   └── v04-research.yml
+├── src/main/java/dev/staticriot/riotq/
+│   ├── RiotQ.java
+│   └── v04/
+│       ├── ConstantSum.java
+│       └── ResearchSignature.java
+├── src/test/java/dev/staticriot/riotq/
+│   ├── SelfTest.java
+│   ├── AdversarialTest.java
+│   └── v04/V04Test.java
+├── src/test/resources/riotq/
+│   ├── pmcs-v1.properties
+│   └── v04.properties
+├── tools/
+│   ├── reference_vectors.py
+│   ├── parameter_study.py
+│   └── v04_vectors.py
+├── research/                  # raw test logs
+├── pom.xml
+├── LICENSE
+└── README.md
+```
+
+## PMCS-v1 specification
+
+Status: research draft, repository milestone v0.2. Wire format unchanged from v0.1. No security level assigned. Never use to protect real assets.
+
+### Notation and parameters
+
+All strings are bytes. `||` denotes concatenation; `u8(x)` is a single unsigned byte. SHA-256 produces 32 bytes. `D = 52 51 00 01` (hex). Define `H_t(s,x) = SHA-256(D || u8(t) || s || x)` with 32-byte public salt `s` and tags 1 (message), 2 (chain), 3 (commitment). Inputs are raw messages, not hex strings. No implicit Unicode normalization, prehashing or transaction serialization. The domain prefix identifies the construction, not the software release.
+
+| Parameter | Value |
+|---|---:|
+| Field | GF(2^8), modulus 0x11d |
+| Digest length | 32 bytes |
+| Evaluation points | field bytes 1 through 40 |
+| Chain count | 80 |
+| Chain length | 255 transitions |
+| Chain value | 32 bytes |
+| Public key | 64 bytes |
+| Signature | 2560 bytes |
+
+### Encoding
+
+Interpret bytes of `d = H_1(s,m)` as coefficients a_0 through a_31 of P(X) = sum(a_j X^j) in increasing degree order. In the field, addition is XOR and multiplication is carryless multiplication reduced modulo x^8+x^4+x^3+x^2+1. Evaluate P at each field byte x=1..40 in that order. Interpret each resulting field byte y as an integer in [0,255]. Set p[2(x-1)] = y and p[2(x-1)+1] = 255-y, where subtraction is ordinary integer arithmetic, not field arithmetic.
+
+### Algorithms
+
+KeyGen: independently sample s and 80 secrets v[i,0] uniformly from 32-byte strings using a cryptographically secure random generator. For i=0..79 and j=0..254 compute v[i,j+1] = H_2(s,u8(i)||u8(j)||v[i,j]). Define pk = s || H_3(s,v[0,255]||...||v[79,255]). Private state consists of the salt, secrets and a single-use state flag. No private-key serialization format is defined. The signer may compute intermediate chain values on demand.
+
+Sign(sk,m): reject null input and an already-consumed key. Irreversibly consume the key before releasing any signature. Compute p by encoding the message with the public salt. Return sigma = v[0,p[0]]||...||v[79,p[79]]. Destroy the secrets as far as the execution environment permits. The current Java guard is only in-process; no durable state is implemented.
+
+Verify(pk,m,sigma): reject null arguments and lengths other than 64 and 2560 for pk and sigma respectively. Parse s from the first 32 bytes of pk, and C from the last 32. Compute p. For each i, parse the corresponding 32-byte signature block, then apply transitions j=p[i] through 254 inclusive (none if p[i]=255). Concatenate the resulting endpoints in chain order; accept iff H_3(s,endpoints)=C. Java uses MessageDigest.isEqual for the final comparison. Caller must provide stable input arrays during calls. This does not constitute a side-channel audit.
+
+### Correctness and cost
+
+Each honest signature block is a chain prefix endpoint; verification completes that chain. The mirror pair sums to 255, so signing and verifying each execute exactly 40*255 = 10200 chain hashes; key generation executes 20400. Sign and verify each also compute one message digest; verify and KeyGen each compute one endpoint commitment. These are hash invocations, not SHA-256 compression-block counts or runtime measurements.
+
+For distinct digests, the difference polynomial is nonzero of degree at most 31 and has at most 31 roots. At least nine evaluation points differ. Each differing mirror pair contributes one decrease and one increase, so at least nine coordinates decrease and nine increase. This bound is tight: the degree-31 polynomial product of (X-x) for x=1..31 differs from the zero polynomial at exactly nine evaluation points. The constant sum alone prevents a distinct codeword from being reachable solely by advancing every coordinate. These are encoding properties only, not unforgeability proofs.
+
+### Interoperability
+
+`src/test/resources/riotq/pmcs-v1.properties` contains full public deterministic fixtures in lower-case hex, and decimal chain positions. The Python reference uses explicit polynomial powers and carryless multiplication/long division independently of the Java arithmetic. Its public deterministic test secrets must never be treated as a wallet key derivation method. `AdversarialTest` verifies the fixture in Java. Java signing is randomized-key functional tested by SelfTest, not deterministic signing KAT tested.
+
+### Security scope
+
+See [initial cryptanalysis](#v02--initial-cryptanalysis). No claimed EUF-CMA proof, post-quantum security level, resistance to side channels, durable key state, wallet protocol, replay protection, address format, standardization or suitability for blockchain consensus. Do not sign real transactions.
+
+## v0.2 — Initial cryptanalysis
+
+### Research question
+
+Can polynomial mirroring deliver a measurable advantage over established constant-sum Winternitz encodings, without worsening security, signature size or cost? Open question. No novelty or superiority established.
+
+### 1. One-time signing security goal
+
+In a one-time existential unforgeability under chosen-message attack (EUF-1-CMA) experiment, the adversary receives the public key, requests at most one classical signature for a message of its choosing, and wins if it outputs a verifying signature for a different message. A quantum version must specify oracle access and adversarial resources, including queries, memory and time. No reduction is provided here. Strong unforgeability (new signature even for the previously signed message) is a separate question.
+
+The directed-distance argument only excludes pure forward-chain advancement from a single honest signature when the two digests differ. It does not exclude digest collisions, alternate chain preimages, endpoint-commitment second preimages, or interactions among these events. Multiple decreasing coordinates do not imply additive security bits.
+
+### 2. Concrete limitation: deliberate reuse
+
+After multiple signatures with a fixed key, the earliest disclosed value in each chain can be advanced independently. A new encoded digest is reachable by forward steps whenever every coordinate is at least the corresponding minimum across the disclosed signatures. For mirrored pairs this means the new evaluation lies in the inclusive interval spanned by the disclosed evaluations at that point. The reference reproduces this behavior only against public synthetic keys and messages.
+
+Observed deterministic experiment: 16 exposed signatures, 22 target candidates until a new message's reachable signature was constructed. The independent Python verifier and existing Java verifier both accept it. This is a demonstration of failure under prohibited reuse, not a break of the intended one-time security model. These fixed inputs are not a statistical estimate, and 16 is not a safe reuse threshold. Even two signatures violate the assumption. The production-facing Java signer rejects a second signing call on the same live object; that guard is not durable wallet state.
+
+### 3. Generic quantum collision ceiling
+
+For an ideal 256-bit message hash, generic quantum collision algorithms can have query complexity on the order of 2^(256/3), about 2^85.3, under suitable ideal-oracle and resource assumptions. Since the salt is public before the adversary chooses its signing query, a digest collision allows a signature for one message to verify for another. This is a generic query-model attack path, not a concrete estimate of practical quantum hardware costs. A 128-bit quantum collision-security target cannot be justified by the existing digest width alone. A wider message digest would require a new encoding and parameter analysis, and would not by itself establish the target.
+
+### 4. Implementation and operational limitations
+
+- SHA-256 is supplied by the Java cryptography provider; the composition and arithmetic are custom. No cryptographic library is embedded.
+- No persistence, anti-rollback mechanism, backup policy, crash-consistent key allocation, or signing-state transfer. Never reuse a key after restoring any state.
+- Java memory erasure is best effort; runtime allocations and provider internals are not audited. Mutable input arrays must remain stable during operations.
+- Fixed-size input rejection is implemented, but no network or transaction parser is specified. No denial-of-service benchmark or side-channel evaluation.
+- Public key commitment and message hash have different security roles; analyze them separately. No independent audit or formal proof.
+
+### 5. Next gates
+
+1. Specify an adversarial model and derive explicit security bounds (or reject the candidate).
+2. Compare directed-distance properties to Bos-Chaum constant-sum encodings, WOTS+ and WOTS+C. Investigate prior art on Reed-Solomon-like evaluation encodings and antichains.
+3. Evaluate digest-width changes and alternative encodings with honest byte/cost accounting. Do not truncate chain outputs merely to hit the signature-size target.
+4. Only after a justified primitive, investigate many-time signing and durable state. Standard hash-based signatures already use Merkle trees; a tree wrapper alone is not a novel construction.
+
+### Reading
+
+- NIST SP 800-208: https://csrc.nist.gov/pubs/sp/800/208/final
+- RFC 8391 (XMSS): https://www.rfc-editor.org/rfc/rfc8391
+- RFC 10033 (state and backup management): https://www.rfc-editor.org/rfc/rfc10033
+- Improving Hash-Based Signature Schemes: From Theory to Practice: https://doi.org/10.1007/978-981-96-1218-5_21
+- SPHINCS-alpha: https://opencryptology.org/2022/059
+- Brassard, Høyer and Tapp, Quantum Algorithm for the Collision Problem: https://arxiv.org/abs/quant-ph/9705002
+
+## v0.3 — Mathematical parameter study
+
+Status: research only. No wire-format or Java implementation changes. No security proof, claimed novelty, or production suitability. This report studies independent forward-only hash chains; it does not rule out other cryptographic constructions.
+
+### Threat model and digest width
+
+The existing PMCS-v1 public salt is known before the adversary requests its one classical signature. If the adversary finds two distinct messages with the same salted digest, it can request a signature for one and reuse it for the other. In an ideal hash oracle model the generic quantum collision algorithm uses on the order of 2^(b/3) queries for b-bit outputs. For b=256 this is approximately 2^85.33; b=384 raises the exponent to 128. These are query estimates under idealized resource assumptions, not hardware estimates or security proofs. A wider digest addresses only this attack route. Chain preimages, commitments, multi-target effects, the choice of adversarial model and proof losses still require analysis.
+
+### Directed-distance lemma
+
+Let k be the number of byte coefficients, and t distinct GF(256) evaluation points, with 1 <= k <= t <= 256. Two distinct coefficient vectors differ by a nonzero polynomial of degree at most k-1. Thus at least t-k+1 evaluation positions differ. Each mirrored pair contributes exactly one decrease and one increase when its evaluation differs. The minimum directed distance is therefore t-k+1 (tight for arbitrary digests, by a polynomial with k-1 selected roots). The lemma does not multiply security exponents by the number of decreasing coordinates. It only constrains pure forward advancement of a previously disclosed signature.
+
+For k=48 (384 bits), t=56 preserves the original minimum directed distance of nine. With 32-byte chain blocks and 256 positions per chain, this would require 112 blocks = 3584 signature bytes and 56*255 = 14280 chain transitions each for signing and verification. Key generation takes 28560 transitions. This is a hypothetical parameter variant, not implemented or assigned a security level; a new version would require domain separation and new test vectors. A 32-byte commitment and chain outputs are not independently justified here.
+
+### Capacity of forward-only chains
+
+Suppose a digest is injectively mapped to n independent chain positions, each in {0,...,w-1}. A forward-only forgery is excluded at the encoding level if distinct codewords are incomparable in the coordinatewise partial order. Such a set is an antichain. Products of equal finite chains have maximum antichain size given by the central rank, as established for this signature setting in Revisiting the Constant-sum Winternitz.
+
+Let S=floor(n*(w-1)/2). The central rank has size equal to the coefficient of x^S in (1+x+...+x^(w-1))^n, calculated exactly by inclusion-exclusion:
+
+A(n,w) = sum from j=0 to min(n,floor(S/w)) of (-1)^j * C(n,j) * C(S-j*w+n-1,n-1).
+
+An injective antichain encoding of all b-bit strings requires A(n,w) >= 2^b. The accompanying Python study uses integer arithmetic for this decision; floating point is used only for displaying log2 capacities. Small grids are exhaustively enumerated to verify the coefficient formula. The published maximum-antichain theorem is not proven by these tests.
+
+Assuming 32 bytes per chain value and no overhead, 384-bit digests with w=256 need at least 50 chains (1600 bytes). A central constant-sum encoding at those dimensions uses 6375 chain transitions in each direction. This is a capacity result, not a practical implementation, and does not guarantee efficient encoding, distance nine, or unforgeability. At w=8192, 31 chains are combinatorially sufficient (992 bytes), but central-rank signing and verification each take about 127000 transitions, excluding encoding, commitment, and protocol overhead. Such a design requires a new chain-index format, because PMCS-v1 uses one-byte step indices. The table in TEST-RESULTS-v0.3.txt compares other dimensions.
+
+The 1024-byte cap allows at most 32 full blocks; with w=256 even the raw position space is only 2^256 before restricting to an antichain. PMCS mirrored pairs have further redundancy: with 32 chains, only 16 independent field evaluations, or at most 128 bits at w=256. Therefore the proposed target cannot be reached by merely changing evaluation points or widening the digest within PMCS-v1's format. This is not a universal lower bound on signatures or on schemes with different digest assumptions or formats.
+
+### Next research decision
+
+Retain PMCS-v1 as a baseline. Compare a 384-bit mirrored candidate and an efficient central-rank encoding reference, explicitly crediting prior art. Measure encoding overhead and chain work, then investigate whether imposing a directed-distance constraint yields any measurable benefit beyond known constant-sum designs. No claim of originality for central-rank encoding. Do not select production parameters or design wallets until the security model and cryptanalysis justify it.
+
+### References
+
+- Brassard, Hoyer, Tapp, Quantum Algorithm for the Collision Problem: https://arxiv.org/abs/quant-ph/9705002
+- Revisiting the Constant-sum Winternitz: https://eprint.iacr.org/2023/850
+- Existing RIOT-Q specification: #pmcs-v1-specification
+
+## v0.4 — CS384 and PG384 specification
+
+Status: experimental, unaudited, strictly one-time. Not compatible with PMCS-v1. No security level is established. This document fixes a reproducible research format, not a standard. All algorithms are independently implemented for this project; the mathematical ideas draw on prior art. No use with real assets.
+
+### Parameters
+
+| Profile | ID | Digest | Chains | Chain bytes | Signature bytes | Directed distance lower bound |
+|---|---:|---|---:|---:|---:|---:|
+| CS384 | 1 | SHA-384 | 50 | 32 | 1600 | 1 |
+| PG384 | 2 | SHA-384 | 70 | 32 | 2240 | 2 |
+
+All chains have 256 positions (0..255). Public key = 32-byte random salt followed by a 32-byte commitment. Profile ID is external metadata; caller must select it explicitly. There is no self-describing wire envelope, blockchain serialization or persistent private-key format. All indices and tags below are unsigned single bytes. Concatenation is denoted by ||.
+
+### Domain-separated hashes
+
+D = hex 52510004. For profile p, tag t, and 32-byte salt S, prefix B(t) = D || byte(p) || byte(t) || S.
+
+- Message digest d = SHA-384(B(1) || message).
+- Chain transition F(i,j,v) = SHA-256(B(2) || byte(i) || byte(j) || v), for i in [0,n-1] and j in [0,254].
+- Commitment C = SHA-256(B(3) || endpoint[0] || ... || endpoint[n-1]).
+
+Hash functions use the Java standard provider. Neither SHA algorithm is a RIOT-Q invention. No third-party runtime dependency is used. Domain separation distinguishes operations, profiles and the v1 construction.
+
+### Exact central-rank encoding
+
+For n chains and T=floor(n*255/2), define A(k,s) as the number of k-tuples in [0,255] summing to s. A(0,0)=1, A(0,s)=0 otherwise; A(k,s)=sum_{v=0..255} A(k-1,s-v), with negative sums zero. Lexicographically order all n-tuples with sum T (first coordinate most significant). Interpret input bytes as an unsigned big-endian integer r. Return the zero-based r-th tuple, by iterating candidate values in ascending order, counting suffixes and subtracting skipped counts. Java uses sliding-window dynamic programming; Python test vectors use inclusion-exclusion. The used ranks are a prefix of the full space; this causes significant position bias and is intentionally not claimed secure.
+
+CS384 applies this encoder to all 48 digest bytes with n=50 (T=6375). Capacity is at least 2^384, while n=49 is insufficient for this construction.
+
+PG384 interprets the 48 digest bytes as ascending coefficients of a degree-at-most-47 polynomial over GF(256), modulus 0x11d. Evaluate at field elements 1..56 in order. Partition the 56 evaluations into seven consecutive groups of eight bytes. Encode each group independently with n=10 (T=1275), and concatenate the seven vectors in order. Each group has capacity at least 2^64. Total position sum is 8925.
+
+### Key generation, signing, verification
+
+Generate S and n independent 32-byte chain seeds with SecureRandom. Compute each chain endpoint by applying F at j=0..254. Public key is S || C. Sign only once: encode d to positions a; output, in chain order, the value reached after transitions j=0..a[i]-1 from seed i (zero transitions if a[i]=0). Consume the in-memory key before generating the signature and overwrite retained seed arrays on exit (best effort, not guaranteed JVM erasure). Verify exact lengths, recompute positions, advance signature blocks from j=a[i] to 254, and compare the resulting commitment to C. A valid signature requires equality. Caller must not mutate input arrays during an operation. The in-memory key guard is not durable state management. No key import/export is provided.
+
+Key generation requires n*255 chain transitions; signing requires sum(a); verification requires n*255-sum(a). These counts exclude digest, commitment, encoding and allocation overhead. They do not imply constant time. No production constant-time or memory-erasure guarantees.
+
+### Encoding-level lemma
+
+Distinct equal-sum tuples are incomparable coordinatewise: if every coordinate of one were >= the other, equality of sums forces equality everywhere. CS384 is injective on 384-bit digests, so distinct digests require at least one decrease and one increase. For PG384, distinct polynomials differ at >=56-47=9 evaluation points, since a nonzero polynomial of degree <=47 has at most 47 roots. Nine differing evaluations occupy at least two groups of eight, and each changed group has one or more decreases and increases by injectivity and equal sums. Thus PG384 requires at least two decreases and two increases in either direction. This is a lower bound, not a proven tight bound on chain distance, and not a security exponent or unforgeability proof.
+
+### Prior art
+
+Constant-sum encoding is established research (Bos and Chaum, 1992; Bienstock, Escudero and Polychroniadou, Revisiting the Constant-sum Winternitz One-time Signature with Applications to SPHINCS+ and XMSS, https://eprint.iacr.org/2023/850). PG384 is an experimental combination of polynomial evaluations and grouped constant-sum encoding. No claim of global novelty or superior security is made. NIST SP 800-208 (https://csrc.nist.gov/pubs/sp/800/208/final) describes standardized stateful hash-based signatures and the importance of key state. RIOT-Q is not a NIST-approved scheme.
+
+## v0.4 — Comparative cryptanalysis
+
+### Size and work
+
+| Profile | Digest bits | Signature B | Public key B | Keygen transitions | Sign / verify transitions | Directed decreases >= |
+|---|---:|---:|---:|---:|---:|---:|
+| PMCS-v1 | 256 | 2560 | 64 | 20400 | 10200 | 9 |
+| CS384 | 384 | 1600 | 64 | 12750 | 6375 | 1 |
+| PG384 | 384 | 2240 | 64 | 17850 | 8925 | 2 |
+
+CS384 is a 37.5% signature reduction and PG384 a 12.5% reduction relative to v1. The profiles are not security-equivalent. PG384 has a weaker encoding-distance lower bound than v1, despite a wider digest; it offers a stronger lower bound than the CS384 comparator. It is not shown to outperform existing schemes. None meets the 1024-byte target. The 8192-position candidate is deferred because of high chain work and a new index format.
+
+### Known limitations and research questions
+
+1. Lexicographic rank-prefix bias: using ranks 0 through 2^384-1 out of the full central rank restricts the first CS384 coordinate to 0..5. For each PG384 group, ranks 0 through 2^64-1 restrict the first coordinate to 0..2. These bounds follow from the first-coordinate values of rank zero and the last used rank and lexicographic order. This is not a demonstrated forgery but makes distribution and effective chain exposure explicit. Future work should analyze alternative encoders and chosen-message security; uniformizing marginals alone is not a proof.
+2. SHA-384 message digests raise the ideal generic quantum collision query exponent from ~85 to 128 relative to 256-bit message digests, but chain and commitment outputs remain 256 bits. Multi-target attacks, security reductions, adversarial quantum queries, and alternative commitment openings are not analyzed. Do not equate wider digest with 128-bit overall quantum security.
+3. Key reuse remains prohibited. The v1 synthetic reuse experiment reproduces; no quantitative reuse threshold is established for either new profile. In-memory synchronization cannot prevent duplication or rollback across processes or backups.
+4. Exact encoding uses variable-time BigInteger operations; hash-chain paths and JVM behavior have not been hardened. Fixed aggregate transitions do not establish constant-time behavior.
+5. No formal EUF-CMA proof, independent review, reproducible timing benchmark, wallet persistence, replay protection, chain identifier binding, network integration or resource-exhaustion evaluation. Message bytes are generic. Profiles are external metadata and public keys have no wire-format version field.
+6. The test vectors are generated in a separate Python implementation using inclusion-exclusion and polynomial reduction, and checked by Java. This is functional cross-checking, not independent third-party review.
+
+### Next milestone
+
+Analyze the rank-prefix bias and possible alternatives, formalize the security model (including quantum queries and commitment security), compare against WOTS+/constant-sum prior art under the same assumptions, and investigate whether grouping improves an actual provable bound. Do not optimize the 1 KB target at the expense of justified security. No production use.
+
+## Security and limitations
+
+**Never use these signatures with actual funds or live transactions.** Current key objects are one-time only. In-memory synchronization cannot prevent key duplication, state rollback, crash recovery or backup restoration. No durable key store, private-key serialization, chain identifier binding, replay protection, address format, consensus integration or side-channel hardening has been implemented. JVM memory erasure is best effort. SHA-384 message digests do not establish 128-bit overall quantum security because the chain and commitment outputs are still 256 bits and no complete reduction exists.
+
+The security goal is one-time existential unforgeability under chosen-message attack (EUF-1-CMA), extended with a precisely defined quantum adversarial model. Encoding properties and functional tests do not establish this goal. No profile has been standardized or independently audited.
+
+Report findings with synthetic examples and public test vectors. If GitHub private vulnerability reporting is enabled, use the repository Security tab for sensitive findings; otherwise use a public issue only when disclosure is appropriate. Never include wallet secrets or credentials. No response SLA or bug bounty is promised.
+
+## Changelog
+
+| Milestone | Changes | Status |
+| --- | --- | --- |
+| v0.1 | PMCS-v1 prototype, GF(256) polynomial mirroring, SHA-256 chains, signing and verification, 2,280 checks | Implemented |
+| v0.2 | Formal PMCS-v1 specification, independent Python vector implementation, 162 adversarial assertions, synthetic key-reuse finding, security policy and CI | Implemented; Java tests reproduced on Windows |
+| v0.3 | Exact antichain capacity study, digest-width analysis, theoretical size/cost limits and 132 enumeration checks; no wire-format changes | Research delivered |
+| v0.4 | CS384 and PG384, exact central-rank encoding, SHA-384 message digests, independent fixtures, 3,339 new checks, documented encoding bias | Research delivered; local Java 21 run recorded |
+
+## Roadmap
+
+| Version | Planned research milestone |
+| --- | --- |
+| v0.5 | Encoding distribution, rank-prefix bias, chosen-message analysis and security-model refinement |
+| v0.6 | Reproducible performance and resource-use benchmarks, comparison with established schemes |
+| v0.7 | Investigate many-time signatures and durable state architecture, conditional on primitive security |
+| v0.8 | Isolated test-chain / synthetic wallet integration, conditional on previous results |
+| v0.9 | Scientific whitepaper, prior-art assessment and independent peer review |
+| v1.0 | Potential release candidate only if the security evidence justifies it |
+
+The roadmap may change in response to cryptanalysis. Rejecting a weak candidate is a valid research outcome. No deployment date or security certification is promised. Future research releases update this README directly rather than creating new release-specific Markdown documents.
+
+## Contributing and license
+
+Contributions are welcome in mathematical analysis, implementation correctness, independent test vectors, reproducible benchmarking, security modeling and prior-art review. Clearly distinguish hypotheses, measured results, mathematical lemmas and proven cryptographic guarantees. Include regression tests and update this README for any change to a profile or wire format. Keep build artifacts such as `out/` and `target/` out of commits.
+
+RIOT-Q is distributed under the MIT license. See [LICENSE](LICENSE). No certification, fitness for a particular purpose or warranty is implied.
+
+Project: **RIOT-Q / Static Riot** — https://staticriot.dev/
+
+## References
+
+These sources provide context and prior art, not endorsement of RIOT-Q.
+
+- [Revisiting the Constant-sum Winternitz One-time Signature with Applications to SPHINCS+ and XMSS](https://eprint.iacr.org/2023/850).
+- [NIST SP 800-208 — Recommendation for Stateful Hash-Based Signature Schemes](https://csrc.nist.gov/pubs/sp/800/208/final).
+- [RFC 8391 — XMSS](https://www.rfc-editor.org/rfc/rfc8391).
+- [NIST FIPS 205 — Stateless Hash-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/205/final).
+- [Brassard, Høyer and Tapp — Quantum Algorithm for the Collision Problem](https://arxiv.org/abs/quant-ph/9705002).
+- [DAG signature research](https://crypto.ethz.ch/publications/BleMau94.html).
+- [Bitcoin BIP-360 proposal](https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki).
+
