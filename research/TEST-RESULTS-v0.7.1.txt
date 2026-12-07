@@ -1,0 +1,9 @@
+Exhaustion: 256 signatures; next signing rejected after reopening
+Recovery: rollback, stale CAS, missing checkpoint and partial journal rejected
+Concurrency: 32 signatures from four threads; zero duplicate indices
+Fuzz: 1000 deterministic single-bit mutations rejected
+Cross-process: 16 signatures from two JVMs; zero duplicate indices
+Crash fixture: forced JVM halt after checkpoint reservation; index zero consumed
+Stress: 32 signatures across 1 wallets; all verified
+Reports: /tmp/riotq071/target/merkle-benchmarks
+Passed 2298 Merkle validation checks (smoke; not a security proof).

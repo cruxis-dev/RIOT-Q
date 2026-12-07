@@ -1,0 +1,8 @@
+mode=smoke
+java=21.0.12.1+1-1-deb13u1-Debian
+os=Linux
+processors=4
+max_heap=536870912
+percentile=nearest rank; initialization/reopen single observation per height; no dedicated warmup
+checkpoint=local file fixture; not production
+allocation_bytes=-1 when unsupported; allocated bytes not peak memory

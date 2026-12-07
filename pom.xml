@@ -6,7 +6,7 @@
 
     <groupId>dev.staticriot</groupId>
     <artifactId>riot-q-research</artifactId>
-    <version>0.7.0-alpha</version>
+    <version>0.7.1-alpha</version>
     <packaging>jar</packaging>
 
     <name>RIOT-Q</name>
@@ -100,6 +100,15 @@
                         <goals><goal>java</goal></goals>
                         <configuration>
                             <mainClass>dev.staticriot.riotq.v07.V07Test</mainClass>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>riot-q-v071-validation</id>
+                        <phase>test</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>dev.staticriot.riotq.v07.MerkleValidation</mainClass>
+                            <arguments><argument>quick</argument></arguments>
                         </configuration>
                     </execution>
                 </executions>

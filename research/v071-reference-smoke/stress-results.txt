@@ -1,0 +1,5 @@
+signatures=32
+wallets=1
+duplicate_indices=0
+invalid_signatures=0
+wall_seconds=0.596442567

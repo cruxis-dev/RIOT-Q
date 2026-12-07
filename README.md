@@ -2,7 +2,7 @@
 
 ### Experimental post-quantum signatures for digital assets
 
-![Research version](https://img.shields.io/badge/research-v0.7--alpha-16803c)
+![Research version](https://img.shields.io/badge/research-v0.7.1--alpha-16803c)
 ![Java](https://img.shields.io/badge/Java-21%2B-007396)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Security](https://img.shields.io/badge/security-unaudited-orange)
@@ -32,6 +32,7 @@ A sufficiently capable fault-tolerant quantum computer would threaten elliptic-c
 - [v0.5 — Rank-spread encoding and wide commitments](#v05--rank-spread-encoding-and-wide-commitments)
 - [v0.6 — Performance benchmarks](#v06--performance-benchmarks)
 - [v0.7 — Stateful Merkle wallet](#v07--stateful-merkle-wallet)
+- [v0.7.1 — Merkle validation](#v071--merkle-validation)
 - [Security and limitations](#security-and-limitations)
 - [Changelog](#changelog)
 - [Roadmap](#roadmap)
@@ -40,7 +41,7 @@ A sufficiently capable fault-tolerant quantum computer would threaten elliptic-c
 
 ## Current status and profiles
 
-Research milestone: **v0.7-alpha**. Maven artifact: `dev.staticriot:riot-q-research:0.7.0-alpha`. All six earlier one-time profile wire formats are preserved. v0.7 adds a finite-capacity Merkle wrapper around BPG384_WIDE, a persistent reservation journal, an external checkpoint interface and a compatible allocation optimization.
+Research milestone: **v0.7.1-alpha**. Maven artifact: `dev.staticriot:riot-q-research:0.7.1-alpha`. All six earlier one-time profile wire formats are preserved. v0.7 adds a finite-capacity Merkle wrapper around BPG384_WIDE, a persistent reservation journal, an external checkpoint interface and a compatible allocation optimization.
 
 | Parameter | PMCS-v1 | CS384 | PG384 |
 | --- | ---: | ---: | ---: |
@@ -89,7 +90,7 @@ None of these objectives is a claim of achieved security or production readiness
 
 ## Build and test
 
-Requirements: JDK 21 or later; IntelliJ IDEA is optional. Python 3 is optional for the mathematical study and independent reference vectors. Run commands from the repository root, where `pom.xml` is located. The tests are executable Java classes, not JUnit tests. The updated POM binds all six Java suites to the Maven test phase using the Exec Maven plugin. In IntelliJ, reload Maven and run Lifecycle → clean, then test or package. With Maven installed, `mvn clean test` or `mvn clean package` is equivalent. The JAR is `target/riot-q-research-0.7.0-alpha.jar`; benchmarks live in test sources and are not shipped in the library. Python checks remain separate. The XML was checked but Maven itself was unavailable in the reference environment; validate the build locally.
+Requirements: JDK 21 or later; IntelliJ IDEA is optional. Python 3 is optional for the mathematical study and independent reference vectors. Run commands from the repository root, where `pom.xml` is located. The tests are executable Java classes, not JUnit tests. The updated POM binds all seven Java suites to the Maven test phase using the Exec Maven plugin. In IntelliJ, reload Maven and run Lifecycle → clean, then test or package. With Maven installed, `mvn clean test` or `mvn clean package` is equivalent. The JAR is `target/riot-q-research-0.7.1-alpha.jar`; benchmarks live in test sources and are not shipped in the library. Python checks remain separate. The XML was checked but Maven itself was unavailable in the reference environment; validate the build locally.
 
 ### Windows PowerShell
 
@@ -638,6 +639,62 @@ The original supplied `environment.txt`, `samples.csv`, and `summary.csv` are ar
 
 ML-DSA outperformed the current RIOT-Q prototypes on this machine. Public keys for JCA algorithms in the raw CSV use SPKI encoding. Do not infer security equivalence or compare different environments as controlled speedups.
 
+## v0.7.1 — Merkle validation
+
+This research release adds `dev.staticriot.riotq.v07.MerkleValidation` in test sources. Production library source, signature formats, capacity and security assumptions are unchanged. GitHub CI runs quick validation; releases remain manual.
+
+### Maintainer Windows JDK 25 v0.7 benchmark
+
+The new maintainer benchmark is archived in `research/v07-windows-jdk25/`. The v0.6 harness measures underlying one-time profiles, not the complete wallet. Comparing supplied summary CSV files, the median allocation reductions are:
+
+| Profile | Keygen | Sign | Verify |
+| --- | ---: | ---: | ---: |
+| BCS384 | 95.17% | 35.21% | 35.09% |
+| BPG384 | 95.29% | 44.12% | 43.95% |
+| BPG384_WIDE | 94.74% | 51.28% | 50.98% |
+
+The maintainer also reported a successful v0.7 Maven package with 327 provider-dependent benchmark checks and 129 wallet checks. Prior latency measurements are exploratory and do not establish security equivalence.
+
+### Run the tests (Windows / IntelliJ)
+
+Extract the update into the RIOT-Q repository root, replacing README.md, pom.xml and the test-only CI workflow. Reload Maven in IntelliJ, then run Lifecycle → clean and package. The quick suite runs automatically and should report `Passed 184 Merkle validation checks (quick; not a security proof).` Existing suites should still pass. Surefire may report zero JUnit tests; the Exec plugin runs the standalone Java test classes afterward.
+
+From the repository root in PowerShell, after Maven package:
+
+```powershell
+java -Xms512m -Xmx512m -cp "target/classes;target/test-classes" dev.staticriot.riotq.v07.MerkleValidation smoke
+```
+
+The smoke suite performs full 256-leaf exhaustion, reopen, four-thread signing, two JVM workers, a forced halt after a persisted checkpoint reservation, and 1,000 deterministic single-bit signature mutations. It then performs 32 additional stress signatures and writes benchmark reports. Expected: 2,298 checks.
+
+For extended testing before a manual release, run:
+
+```powershell
+java -Xms512m -Xmx512m -cp "target/classes;target/test-classes" dev.staticriot.riotq.v07.MerkleValidation full
+```
+
+The full suite replaces the 32-signature smoke stress workload with 10,000 synthetic signatures across 40 independently created wallets. It checks every generated signature and checks that indices are unique within each wallet. It can take substantial CPU/disk time; progress appears every five stress wallets. Do not run smoke and full simultaneously, since they share the report directory. Both use random disposable temporary wallets and remove them at completion; no real wallets should be used. The child JVM in the crash test intentionally exits with code 77, which the parent checks. A full pass is expected to report 22,234 checks; this count is derived from the smoke run, not a locally measured full result.
+
+### Local smoke results (Java 21, Linux)
+
+Quick validation passed 184 checks; smoke validation passed 2,298 checks, including 256-leaf exhaustion, 16 cross-process signatures and 1,000 mutations. The final smoke run measured height-8 initialization at 1.185 s, reopening at 1.101 s, local signing P95 at 10.526 ms and verification P95 at 2.756 ms. Reopening misses the proposed 500 ms target because the current implementation reconstructs the tree. Results are exploratory; full stress and Windows remain pending.
+
+### Reports and acceptance criteria
+
+The extended modes overwrite their own reports in `target/merkle-benchmarks/`: `environment.txt`, `samples.csv`, `summary.csv`, `stress-results.txt`, `validation-results.txt`. Send these five files for review. The samples file includes nanoseconds and per-thread allocated bytes (`-1` if unsupported). Summary percentiles use nearest rank. Initialization and reopen are single observations at heights 1, 4 and 8; signing and verification use 2, 16 and 32 samples at those heights. Checkpoint signing uses 32 observations at height 5. There is no separate benchmark warmup. These are exploratory measurements, not controlled performance claims. `stress-results.txt` includes wall-clock time for the stress loop including wallet creation and verification. Peak heap, isolated Merkle proof timing, standardized XMSS/LMS comparisons and broader fuzzing are not yet measured.
+
+| Acceptance criterion | Expected |
+| --- | --- |
+| Height-8 exhaustion | 256 valid signatures; 257th attempt and post-reopen attempts rejected |
+| Concurrent access | 32 thread signatures and 16 cross-process signatures, each with unique indices within its wallet |
+| Crash after checkpoint reservation | Index zero consumed; restart signs with index one |
+| Mutated signatures | All 1,000 test mutations rejected |
+| Rollback / missing checkpoint | Rejected by the separate file fixture |
+| Full stress | 10,000 verified signatures across 40 wallets; zero duplicate indices within each wallet |
+| Performance targets | Height-8 init <5 s, reopen <500 ms, local sign P95 <20 ms, verify P95 <5 ms (engineering goals only) |
+
+The checkpoint is a same-host test fixture, not a production monotonic counter. It uses file locks and forced writes but cannot detect rollback of its own file, guarantee power-loss atomicity, or protect across independent machines. The crash test is a single intentional JVM halt after checkpoint CAS, not exhaustive fault injection. Full run and Windows behavior must be verified by the maintainer. See `research/v071-reference-smoke/` for the locally measured Java 21 smoke run for the included run. Passing these tests does not establish a cryptographic security level or production readiness.
+
 ## Security and limitations
 
 **Never use these signatures with actual funds or live transactions.** The underlying one-time profiles remain one-time only. The v0.7 experimental wallet persists reservations and supports an independent checkpoint interface, but its master seed is stored in plaintext. Local-only mode cannot detect valid-prefix rollback or copies; the checkpoint implementation must be independently durable and shared across all instances, and no such backend is supplied. No production key store, chain identifier binding, protocol-level replay protection, address format, consensus integration or side-channel hardening is provided. JVM memory erasure is best effort. SHA-384 message digests do not establish 128-bit overall quantum security. Most profiles still have 256-bit chain and commitment outputs; BPG384_WIDE uses 384-bit outputs, but no complete reduction exists for any profile or the wrapper.
@@ -657,6 +714,7 @@ Report findings with synthetic examples and public test vectors. If GitHub priva
 | v0.5 | Rank spreading, exact prefix-distribution analysis, BCS384/BPG384/wide profiles, 3,067 new checks, refined security model | Research delivered; local Java 21 run recorded |
 | v0.6 | Reproducible benchmark harness, CSV reports, optional JCA baselines, payload model, Maven update and 234 benchmark checks | Java 21 and maintainer JDK 25 benchmark runs recorded |
 | v0.7 | Merkle wallet, seed derivation, persistent reservation journal, external checkpoint interface, Python fixture, compatible buffer optimization, 129 checks | Research delivered; Java 21 validated |
+| v0.7.1 | Quick and extended Merkle validation, checkpoint fixture, cross-process and forced-halt tests, wallet benchmarks | Quick and smoke locally validated; full stress pending |
 
 ## Roadmap
 
@@ -665,6 +723,7 @@ Report findings with synthetic examples and public test vectors. If GitHub priva
 | v0.5 | Rank-spread encoding and security-model refinement (delivered); adversarial analysis remains ongoing |
 | v0.6 | Reproducible performance and resource-use benchmarks (delivered); JDK 25 ML-DSA measurements supplied by maintainer |
 | v0.7 | Finite-capacity Merkle wallet and durable reservation prototype (delivered); formal primitive security and real checkpoint backend pending |
+| v0.7.1 | Merkle validation, stress testing and exploratory wallet benchmarks; full and Windows runs pending |
 | v0.8 | Isolated test-chain / synthetic wallet integration, conditional on previous results |
 | v0.9 | Scientific whitepaper, prior-art assessment and independent peer review |
 | v1.0 | Potential release candidate only if the security evidence justifies it |
@@ -673,15 +732,15 @@ The roadmap may change in response to cryptanalysis. Rejecting a weak candidate 
 
 ### Publishing updates (GitHub Desktop)
 
-Extract the update into the existing repository root. Replace the root README with the consolidated version; the update replaces SpreadSignature.java with a compatible optimized implementation and adds the wallet; historical documents are not automatically removed. In GitHub Desktop, review Changes (exclude `out/` and `target/`), commit to the current branch and click Push origin. Suggested v0.6 summary: `RIOT-Q v0.7 - Stateful Merkle wallet and allocation optimization`. Build with Maven package, verify tests, then manually publish the JAR on GitHub Releases as a pre-release. No automated publishing, tagging or release creation is configured. The updated existing CI workflow runs tests only. No Git CLI is required. After a successful Maven package, generate the checksum manually in PowerShell from the repository root:
+Extract the update into the existing repository root. Replace the root README with the consolidated version; this update adds the MerkleValidation test harness; no library source or wire format changes; historical documents are not automatically removed. In GitHub Desktop, review Changes (exclude `out/` and `target/`), commit to the current branch and click Push origin. Suggested summary: `RIOT-Q v0.7.1 - Merkle validation and stress benchmarks`. Build with Maven package, verify tests, then manually publish the JAR on GitHub Releases as a pre-release. No automated publishing, tagging or release creation is configured. The updated existing CI workflow runs tests only. No Git CLI is required. After a successful Maven package, generate the checksum manually in PowerShell from the repository root:
 
 ```powershell
-$file = "target\riot-q-research-0.7.0-alpha.jar"
+$file = "target\riot-q-research-0.7.1-alpha.jar"
 $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-"$hash  riot-q-research-0.7.0-alpha.jar" | Set-Content target\SHA256SUMS.txt -Encoding ASCII
+"$hash  riot-q-research-0.7.1-alpha.jar" | Set-Content target\SHA256SUMS.txt -Encoding ASCII
 ```
 
-Attach the JAR and checksum to a manual pre-release tagged `v0.7.0-alpha`; a checksum is integrity verification, not publisher authentication. Do not publish wallet state or compiled output in the source repository. GitHub's Security tab uses a short `SECURITY.md` pointing to the README. No separate release documentation is added. The README is the central release documentation.
+Attach the JAR and checksum to a manual pre-release tagged `v0.7.1-alpha`; a checksum is integrity verification, not publisher authentication. Do not publish wallet state or compiled output in the source repository. GitHub's Security tab uses a short `SECURITY.md` pointing to the README. No separate release documentation is added. The README is the central release documentation.
 
 ## Contributing and license
 
