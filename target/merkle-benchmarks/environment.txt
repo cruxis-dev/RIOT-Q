@@ -1,8 +1,0 @@
-mode=full
-java=25.0.5.1+2-LTS
-os=Windows 11
-processors=12
-max_heap=536870912
-percentile=nearest rank; initialization/reopen single observation per height; no dedicated warmup
-checkpoint=local file fixture; not production
-allocation_bytes=-1 when unsupported; allocated bytes not peak memory
