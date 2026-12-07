@@ -15,6 +15,10 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Objects;
 import javax.crypto.Mac;
+import javax.crypto.Cipher;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /** Research-only, finite-capacity stateful signature wallet. Never store real funds.
@@ -45,10 +49,19 @@ public final class MerkleWallet implements AutoCloseable {
         void reserve(byte[] walletPublicKey, int expectedIndex) throws IOException;
     }
     private MerkleWallet(Path directory,int height,boolean checkpointRequired,byte[] seed) {
+        this(directory,height,checkpointRequired,seed,null);
+    }
+    private MerkleWallet(Path directory,int height,boolean checkpointRequired,byte[] seed,byte[][][] cached) {
         this.directory=directory;this.height=height;capacity=1<<height;
         this.checkpointRequired=checkpointRequired;this.seed=seed.clone();
         levels=new byte[height+1][][];
         try {
+            if(cached!=null){
+                for(int h=0;h<=height;h++)levels[h]=cached[h];
+                for(int h=1;h<=height;h++)for(int i=0;i<levels[h].length;i++)
+                    if(!MessageDigest.isEqual(levels[h][i],nodeHash(height,h,i,levels[h-1][2*i],levels[h-1][2*i+1])))
+                        throw new IllegalArgumentException("invalid cached tree");
+            }else{
             levels[0]=new byte[capacity][];
             for(int i=0;i<capacity;i++){
                 var key=leafKey(i);
@@ -57,6 +70,7 @@ public final class MerkleWallet implements AutoCloseable {
             for(int h=1;h<=height;h++){
                 levels[h]=new byte[capacity>>>h][];
                 for(int i=0;i<levels[h].length;i++)levels[h][i]=nodeHash(height,h,i,levels[h-1][2*i],levels[h-1][2*i+1]);
+            }
             }
             publicKey=ByteBuffer.allocate(PUBLIC_KEY_BYTES).put(DOMAIN).put((byte)height).put(levels[height][0]).array();
         } catch(RuntimeException | Error e){Arrays.fill(this.seed,(byte)0);throw e;}
@@ -79,6 +93,7 @@ public final class MerkleWallet implements AutoCloseable {
     }
     public static MerkleWallet open(Path directory) throws IOException {
         Path dir=Objects.requireNonNull(directory).toAbsolutePath().normalize();
+        if(Files.exists(dir.resolve("wallet.enc")))throw new IOException("encrypted wallet requires openEncrypted");
         Path path=dir.resolve("wallet.bin");
         if(Files.size(path)!=6+2*WIDTH)throw new IOException("invalid wallet metadata size");
         byte[] data=Files.readAllBytes(path), seed=new byte[WIDTH];
@@ -95,6 +110,62 @@ public final class MerkleWallet implements AutoCloseable {
             return w;
         }catch(IOException | RuntimeException | Error e){if(w!=null)w.close();throw e;}
         finally{Arrays.fill(seed,(byte)0);Arrays.fill(data,(byte)0);}
+    }
+    // Encrypted format is separate from RQW1 legacy plaintext storage. No migration or fallback.
+    private static final int ENC_MAGIC=0x52514531, KDF_ITERATIONS=600_000, ENC_HEADER=4+1+1+16+12;
+    private static int encryptedPayloadBytes(int h){return WIDTH+(2*(1<<h)-1)*WIDTH;}
+    private static void validatePassword(char[] password){
+        if(password==null||password.length<12||password.length>1024)throw new IllegalArgumentException("password length must be 12..1024 characters");
+    }
+    private static byte[] crypt(int mode,char[] password,byte[] header,byte[] input)throws IOException{
+        PBEKeySpec spec=new PBEKeySpec(password,Arrays.copyOfRange(header,6,22),KDF_ITERATIONS,256);
+        byte[] key=null;
+        try{
+            key=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(mode,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,header,22,12));
+            cipher.updateAAD(header);return cipher.doFinal(input);
+        }catch(GeneralSecurityException e){throw new IOException("encrypted wallet authentication or cipher failure",e);}
+        finally{spec.clearPassword();if(key!=null)Arrays.fill(key,(byte)0);}
+    }
+    /** New research wallet only. Password is caller-owned; clear it after use. */
+    public static MerkleWallet createEncrypted(Path directory,int height,boolean checkpointRequired,char[] password)throws IOException{
+        validateHeight(height);validatePassword(password);
+        Path dir=Objects.requireNonNull(directory).toAbsolutePath().normalize();Files.createDirectory(dir);
+        byte[] seed=new byte[WIDTH], plain=null;SecureRandom random=new SecureRandom();random.nextBytes(seed);
+        MerkleWallet w=null;
+        try{
+            w=new MerkleWallet(dir,height,checkpointRequired,seed);
+            byte[] saltNonce=new byte[28];random.nextBytes(saltNonce);
+            byte[] header=ByteBuffer.allocate(ENC_HEADER).putInt(ENC_MAGIC).put((byte)height).put((byte)(checkpointRequired?1:0)).put(saltNonce).array();
+            plain=new byte[encryptedPayloadBytes(height)];ByteBuffer payload=ByteBuffer.wrap(plain).put(seed);
+            for(byte[][] level:w.levels)for(byte[] node:level)payload.put(node);
+            byte[] sealed=crypt(Cipher.ENCRYPT_MODE,password,header,plain);
+            writeNew(dir.resolve("wallet.enc"),ByteBuffer.allocate(header.length+sealed.length).put(header).put(sealed).array());
+            writeNew(dir.resolve("state.log"),w.recordMac(0,-1));return w;
+        }catch(IOException|RuntimeException|Error e){if(w!=null)w.close();throw e;}
+        finally{Arrays.fill(seed,(byte)0);if(plain!=null)Arrays.fill(plain,(byte)0);}
+    }
+    /** Authenticated cached tree; never rebuild or silently fall back on failure. */
+    public static MerkleWallet openEncrypted(Path directory,char[] password)throws IOException{
+        validatePassword(password);Path dir=Objects.requireNonNull(directory).toAbsolutePath().normalize();
+        Path file=dir.resolve("wallet.enc");
+        if(Files.exists(dir.resolve("wallet.bin")))throw new IOException("ambiguous wallet metadata");
+        long length=Files.size(file);if(length<ENC_HEADER+16||length>ENC_HEADER+encryptedPayloadBytes(MAX_H)+16)throw new IOException("encrypted wallet size");
+        byte[] data=Files.readAllBytes(file),plain=null,seed=new byte[WIDTH];MerkleWallet w=null;
+        try{
+            if(data.length!=length)throw new IOException("encrypted wallet changed");
+            ByteBuffer input=ByteBuffer.wrap(data);if(input.getInt()!=ENC_MAGIC)throw new IOException("encrypted wallet magic");
+            int h=input.get()&255,mode=input.get()&255;
+            if(h<MIN_H||h>MAX_H||mode>1||data.length!=ENC_HEADER+encryptedPayloadBytes(h)+16)throw new IOException("encrypted wallet parameters");
+            plain=crypt(Cipher.DECRYPT_MODE,password,Arrays.copyOf(data,ENC_HEADER),Arrays.copyOfRange(data,ENC_HEADER,data.length));
+            ByteBuffer payload=ByteBuffer.wrap(plain);payload.get(seed);byte[][][] cache=new byte[h+1][][];
+            for(int level=0;level<=h;level++){cache[level]=new byte[1<<(h-level)][WIDTH];for(byte[] node:cache[level])payload.get(node);}
+            w=new MerkleWallet(dir,h,mode==1,seed,cache);
+            synchronized(JOURNAL_GUARD){try(FileChannel c=w.journal();FileLock lock=lock(c)){w.readState(c);}}
+            return w;
+        }catch(IOException|RuntimeException|Error e){if(w!=null)w.close();throw e;}
+        finally{Arrays.fill(seed,(byte)0);if(plain!=null)Arrays.fill(plain,(byte)0);}
     }
     public byte[] publicKey(){return publicKey.clone();}
     public int capacity(){return capacity;}

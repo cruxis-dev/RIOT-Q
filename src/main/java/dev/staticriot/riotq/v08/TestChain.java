@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.concurrent.*;
 
 /** Offline synthetic ledger. No networking, consensus, real assets or production security. */
 public final class TestChain {
@@ -114,7 +115,23 @@ public final class TestChain {
     }
     public synchronized Block propose(List<Transaction> transactions){return new Block(chainId,tip,Math.addExact(height,1),transactions);}
     /** Validate all transactions against an isolated copy, then commit once. No consensus or persistence. */
-    public synchronized void apply(Block block){
+    public synchronized void apply(Block block){applyParallel(block,1);}
+    public synchronized void applyParallel(Block block,int workers){
+        try{applyDurably(block,workers,()->{});}catch(IOException impossible){throw new AssertionError(impossible);}
+    }
+    @FunctionalInterface interface Commit {void persist()throws IOException;}
+    private static void verifyAll(List<Transaction> tx,int workers){
+        if(workers==1){for(Transaction t:tx)require(t.verify(),"invalid signature");return;}
+        ExecutorService pool=Executors.newFixedThreadPool(Math.min(workers,tx.size()));
+        try{
+            List<Callable<Boolean>> tasks=tx.stream().<Callable<Boolean>>map(t->t::verify).toList();
+            for(Future<Boolean> f:pool.invokeAll(tasks))require(f.get(),"invalid signature");
+        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("verification interrupted",e);}
+        catch(ExecutionException e){throw new IllegalStateException("verification failed",e.getCause());}
+        finally{pool.shutdownNow();}
+    }
+    synchronized void applyDurably(Block block,int workers,Commit commit)throws IOException{
+        require(workers>=1&&workers<=32,"workers must be 1..32");
         Objects.requireNonNull(block);require(Arrays.equals(chainId,block.chain),"wrong block chain");require(Arrays.equals(tip,block.parent)&&block.height==Math.addExact(height,1),"wrong parent or height");
         Map<String,Account> next=new HashMap<>();accounts.forEach((a,v)->next.put(a,v.copy()));
         for(Transaction tx:block.transactions){
@@ -122,9 +139,10 @@ public final class TestChain {
             Account a=next.getOrDefault(from,empty()),b=next.getOrDefault(to,empty());
             require(tx.nonce==a.nonce&&a.nonce<Long.MAX_VALUE,"wrong nonce");require(tx.amount<=a.balance,"insufficient balance");
             int index=tx.leafIndex();require(index>=0&&index<(1<<(tx.sender[4]&255))&&!a.spent.get(index),"invalid or reused Merkle leaf");
-            require(tx.verify(),"invalid signature");a.spent.set(index);
+            a.spent.set(index);
             next.put(from,new Account(a.balance-tx.amount,a.nonce+1,a.spent));next.put(to,new Account(Math.addExact(b.balance,tx.amount),b.nonce,b.spent));
         }
-        byte[] newTip=block.id();accounts=next;tip=newTip;height=block.height;
+        verifyAll(block.transactions,workers);
+        byte[] newTip=block.id();commit.persist();accounts=next;tip=newTip;height=block.height;
     }
 }

@@ -6,7 +6,7 @@
 
     <groupId>dev.staticriot</groupId>
     <artifactId>riot-q-research</artifactId>
-    <version>0.8.0-alpha</version>
+    <version>0.8.1-alpha</version>
     <packaging>jar</packaging>
 
     <name>RIOT-Q</name>
@@ -118,6 +118,12 @@
                         <configuration>
                             <mainClass>dev.staticriot.riotq.v08.V08Test</mainClass>
                         </configuration>
+                    </execution>
+                    <execution>
+                        <id>riot-q-v081-hardening-test</id>
+                        <phase>test</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration><mainClass>dev.staticriot.riotq.v081.V081Test</mainClass></configuration>
                     </execution>
                 </executions>
             </plugin>
