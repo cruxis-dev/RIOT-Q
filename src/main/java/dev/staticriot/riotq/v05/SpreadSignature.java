@@ -6,6 +6,11 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.security.DigestException;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /** Experimental one-time signatures. Not for real assets, production or wallets. */
 public final class SpreadSignature {
@@ -61,32 +66,59 @@ public final class SpreadSignature {
         return encode(p,hash("SHA-384",p,1,salt).digest(message));
     }
     private static byte[] chain(Profile p,byte[] salt,int i,byte[] start,int from,int to) {
-        byte[] v=start.clone();
+        // Two reusable digest buffers; byte-for-byte identical v0.5 chain format.
+        byte[] v=start.clone(), next=new byte[p.block];
         var md=hash(p.chainHash(),p,2,salt);
-        for(int j=from;j<to;j++){
-            if(j!=from){md.update(DOMAIN);md.update((byte)p.id);md.update((byte)2);md.update(salt);}
-            md.update((byte)i); md.update((byte)j);
-            byte[] next=md.digest(v); Arrays.fill(v,(byte)0); v=next;
-        }
-        return v;
+        try {
+            for(int j=from;j<to;j++){
+                if(j!=from){md.update(DOMAIN);md.update((byte)p.id);md.update((byte)2);md.update(salt);}
+                md.update((byte)i); md.update((byte)j); md.update(v);
+                md.digest(next,0,next.length);
+                byte[] swap=v;v=next;next=swap;
+            }
+            Arrays.fill(next,(byte)0);
+            return v;
+        } catch(DigestException e){Arrays.fill(v,(byte)0);Arrays.fill(next,(byte)0);throw new IllegalStateException(e);}
     }
-    public static OneTimeKey generate(Profile p){return new OneTimeKey(Objects.requireNonNull(p),new SecureRandom());}
+    public static OneTimeKey generate(Profile p){return new OneTimeKey(Objects.requireNonNull(p),new SecureRandom()::nextBytes);}
+
+    /** Internal research building block: identical seeds recreate identical one-time keys.
+     * Never call twice for signing with the same seed/profile. A wallet must reserve the leaf first. */
+    public static OneTimeKey deriveForResearch(Profile p,byte[] seed){
+        Objects.requireNonNull(p); Objects.requireNonNull(seed);
+        if(seed.length!=48)throw new IllegalArgumentException("48-byte seed required");
+        byte[] copy=seed.clone();
+        try {
+            Mac mac=Mac.getInstance("HmacSHA384");
+            mac.init(new SecretKeySpec(copy,"HmacSHA384"));
+            AtomicInteger counter=new AtomicInteger();
+            return new OneTimeKey(p,dest->{
+                int i=counter.getAndIncrement();
+                mac.update(new byte[]{0x52,0x51,0,7,0x44,(byte)p.id,(byte)(i>>>24),(byte)(i>>>16),(byte)(i>>>8),(byte)i});
+                byte[] block=mac.doFinal();
+                System.arraycopy(block,0,dest,0,dest.length);Arrays.fill(block,(byte)0);
+            });
+        }catch(java.security.GeneralSecurityException e){throw new IllegalStateException(e);}
+        finally{Arrays.fill(copy,(byte)0);}
+    }
     public static final class OneTimeKey {
         private final Profile profile;
         private final byte[] salt=new byte[SALT], publicKey;
         private final byte[][] secrets;
         private boolean used;
-        private OneTimeKey(Profile p,SecureRandom rng){
-            profile=p; publicKey=new byte[p.publicKeyBytes()]; secrets=new byte[p.chains][p.block]; rng.nextBytes(salt);
+        private OneTimeKey(Profile p,Consumer<byte[]> rng){
+            profile=p; publicKey=new byte[p.publicKeyBytes()]; secrets=new byte[p.chains][p.block]; rng.accept(salt);
             var root=hash(p.chainHash(),p,3,salt);
             for(int i=0;i<p.chains;i++){
-                rng.nextBytes(secrets[i]); byte[] end=chain(p,salt,i,secrets[i],0,TOP);
+                rng.accept(secrets[i]); byte[] end=chain(p,salt,i,secrets[i],0,TOP);
                 root.update(end); Arrays.fill(end,(byte)0);
             }
             System.arraycopy(salt,0,publicKey,0,SALT);
             System.arraycopy(root.digest(),0,publicKey,SALT,p.block);
         }
         public byte[] publicKey(){return publicKey.clone();}
+        /** Irreversibly discard this in-memory instance; JVM erasure is best effort. */
+        public synchronized void destroy(){used=true;for(byte[] s:secrets)Arrays.fill(s,(byte)0);}
         public synchronized byte[] sign(byte[] message){
             Objects.requireNonNull(message,"message");
             if(used)throw new IllegalStateException("one-time key already consumed");

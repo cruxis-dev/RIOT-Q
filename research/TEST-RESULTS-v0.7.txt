@@ -1,0 +1,45 @@
+Passed 2280 checks (not a security proof).
+Passed 162 adversarial assertions (includes expected key-reuse vulnerability; not a security proof).
+Synthetic reuse fixture: 16 exposures, 22 target candidates.
+132 exact enumeration checks passed (not a security proof).
+bits  positions  min_chains  signature_B  center_sign_hashes  center_verify_hashes
+ 256         16          66         2112                 495                   495
+ 256        256          34         1088                4335                  4335
+ 256       4096          23          736               47092                 47093
+ 256       8192          21          672               86005                 86006
+ 384         16          98         3136                 735                   735
+ 384        256          50         1600                6375                  6375
+ 384       4096          34         1088               69615                 69615
+ 384       8192          31          992              126960                126961
+
+32-chain capacity (1024 bytes with 32-byte blocks):
+  256 positions: log2(capacity)=245.960; supports all 384-bit digests: False
+ 4096 positions: log2(capacity)=369.960; supports all 384-bit digests: False
+ 8192 positions: log2(capacity)=400.960; supports all 384-bit digests: True
+Parameter assertions passed.
+CS384: 1600 signature bytes; 6375 chain transitions per sign/verify; directed distance >= 1
+PG384: 2240 signature bytes; 8925 chain transitions per sign/verify; directed distance >= 2
+Passed 3339 v0.4 checks (not a security proof).
+n=50, bits=384: first-coordinate support 6 -> 256; exact interval discrepancy < 1 count
+n=10, bits=64: first-coordinate support 3 -> 256; exact interval discrepancy < 1 count
+BCS384: 1600-byte signature, 64-byte public key, 6375 transitions
+BPG384: 2240-byte signature, 64-byte public key, 8925 transitions
+BPG384_WIDE: 3360-byte signature, 80-byte public key, 8925 transitions
+Passed 3067 v0.5 checks (not a security proof).
+PMCS-v1        keygen    3.618 ms | sign    1.791 ms | verify    1.695 ms (p50)
+CS384          keygen    2.780 ms | sign    1.478 ms | verify    1.314 ms (p50)
+PG384          keygen    3.589 ms | sign    1.976 ms | verify    1.910 ms (p50)
+BCS384         keygen    2.056 ms | sign    1.364 ms | verify    1.219 ms (p50)
+BPG384         keygen    2.959 ms | sign    1.816 ms | verify    1.811 ms (p50)
+BPG384_WIDE    keygen    4.735 ms | sign    2.947 ms | verify    2.688 ms (p50)
+Ed25519        keygen    0.846 ms | sign    1.417 ms | verify    1.534 ms (p50)
+SKIP ML-DSA-44: unavailable from installed JCA providers
+SKIP ML-DSA-65: unavailable from installed JCA providers
+SKIP ML-DSA-87: unavailable from installed JCA providers
+Wrote 14 samples to /tmp/riotq-benchmark-test-4078294280977521360 (not a security proof).
+Passed 234 v0.6 benchmark checks (provider-dependent count; not a security proof).
+Local-only valid-prefix rollback: undetected as expected (no signature attempted).
+Independent checkpoint simulation: rollback, stale clone and failed CAS rejected.
+Passed 129 v0.7 wallet checks (not a security proof).
+Independent v0.5 vectors reproduced.
+Independent v0.7 wallet fixture reproduced.

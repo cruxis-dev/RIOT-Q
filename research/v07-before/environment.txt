@@ -1,0 +1,25 @@
+RIOT-Q v0.6 exploratory benchmark; no security equivalence implied
+java=21.0.12.1+1-1-deb13u1-Debian
+vendor=Debian
+vm=OpenJDK 64-Bit Server VM
+vm_args=[-Xms512m, -Xmx512m]
+os=Linux 6.18.64 amd64
+available_processors=4
+max_heap_bytes=536870912
+sha256_provider=SUN
+sha384_provider=SUN
+warmup_per_profile=20
+samples_per_profile=100
+message_bytes=256
+thread_allocation_supported=true
+gc=[G1 Young Generation, G1 Concurrent GC, G1 Old Generation]
+PMCS-v1: key encoding=RIOT-Q raw, provider=JDK SHA-2
+CS384: key encoding=RIOT-Q raw, provider=JDK SHA-2
+PG384: key encoding=RIOT-Q raw, provider=JDK SHA-2
+BCS384: key encoding=RIOT-Q raw, provider=JDK SHA-2
+BPG384: key encoding=RIOT-Q raw, provider=JDK SHA-2
+BPG384_WIDE: key encoding=RIOT-Q raw, provider=JDK SHA-2
+Ed25519: key encoding=X.509 SPKI, provider=SunEC/SunEC
+ML-DSA-44: unavailable from installed JCA providers
+ML-DSA-65: unavailable from installed JCA providers
+ML-DSA-87: unavailable from installed JCA providers

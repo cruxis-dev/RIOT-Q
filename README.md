@@ -2,7 +2,7 @@
 
 ### Experimental post-quantum signatures for digital assets
 
-![Research version](https://img.shields.io/badge/research-v0.6--alpha-16803c)
+![Research version](https://img.shields.io/badge/research-v0.7--alpha-16803c)
 ![Java](https://img.shields.io/badge/Java-21%2B-007396)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Security](https://img.shields.io/badge/security-unaudited-orange)
@@ -10,7 +10,7 @@
 **An open-source cryptographic research project by Static Riot.**
 
 > [!WARNING]
-> RIOT-Q is experimental and unaudited. No security level has been established. Do not use any RIOT-Q profile to protect real funds, sign live cryptocurrency transactions, or secure production systems. All current profiles are strictly one-time signatures. Passing tests is not a security proof.
+> RIOT-Q is experimental and unaudited. No security level has been established. Do not use any RIOT-Q profile to protect real funds, sign live cryptocurrency transactions, or secure production systems. All six underlying profiles are strictly one-time signatures. The v0.7 finite-capacity Merkle wallet is experimental, stores its master seed unencrypted and lacks a production checkpoint backend. Passing tests is not a security proof.
 
 ## Overview
 
@@ -31,6 +31,7 @@ A sufficiently capable fault-tolerant quantum computer would threaten elliptic-c
 - [v0.4 — CS384 and PG384 specification](#v04--cs384-and-pg384-specification)
 - [v0.5 — Rank-spread encoding and wide commitments](#v05--rank-spread-encoding-and-wide-commitments)
 - [v0.6 — Performance benchmarks](#v06--performance-benchmarks)
+- [v0.7 — Stateful Merkle wallet](#v07--stateful-merkle-wallet)
 - [Security and limitations](#security-and-limitations)
 - [Changelog](#changelog)
 - [Roadmap](#roadmap)
@@ -39,7 +40,7 @@ A sufficiently capable fault-tolerant quantum computer would threaten elliptic-c
 
 ## Current status and profiles
 
-Research milestone: **v0.6-alpha**. Maven artifact: `dev.staticriot:riot-q-research:0.6.0-alpha`. All six earlier signature profiles and their wire formats are unchanged. v0.6 adds a benchmark harness and regression checks, not a new cryptographic construction.
+Research milestone: **v0.7-alpha**. Maven artifact: `dev.staticriot:riot-q-research:0.7.0-alpha`. All six earlier one-time profile wire formats are preserved. v0.7 adds a finite-capacity Merkle wrapper around BPG384_WIDE, a persistent reservation journal, an external checkpoint interface and a compatible allocation optimization.
 
 | Parameter | PMCS-v1 | CS384 | PG384 |
 | --- | ---: | ---: | ---: |
@@ -88,7 +89,7 @@ None of these objectives is a claim of achieved security or production readiness
 
 ## Build and test
 
-Requirements: JDK 21 or later; IntelliJ IDEA is optional. Python 3 is optional for the mathematical study and independent reference vectors. Run commands from the repository root, where `pom.xml` is located. The tests are executable Java classes, not JUnit tests. The updated POM binds all five Java suites to the Maven test phase using the Exec Maven plugin. In IntelliJ, reload Maven and run Lifecycle → clean, then test or package. With Maven installed, `mvn clean test` or `mvn clean package` is equivalent. The JAR is `target/riot-q-research-0.6.0-alpha.jar`; benchmarks live in test sources and are not shipped in the library. Python checks remain separate. The XML was checked but Maven itself was unavailable in the reference environment; validate the build locally.
+Requirements: JDK 21 or later; IntelliJ IDEA is optional. Python 3 is optional for the mathematical study and independent reference vectors. Run commands from the repository root, where `pom.xml` is located. The tests are executable Java classes, not JUnit tests. The updated POM binds all six Java suites to the Maven test phase using the Exec Maven plugin. In IntelliJ, reload Maven and run Lifecycle → clean, then test or package. With Maven installed, `mvn clean test` or `mvn clean package` is equivalent. The JAR is `target/riot-q-research-0.7.0-alpha.jar`; benchmarks live in test sources and are not shipped in the library. Python checks remain separate. The XML was checked but Maven itself was unavailable in the reference environment; validate the build locally.
 
 ### Windows PowerShell
 
@@ -115,6 +116,7 @@ java -cp "out;src/test/resources" dev.staticriot.riotq.AdversarialTest
 java -cp "out;src/test/resources" dev.staticriot.riotq.v04.V04Test
 java -cp "out;src/test/resources" dev.staticriot.riotq.v05.V05Test
 java -cp "out;src/test/resources" dev.staticriot.riotq.v06.V06Test
+java -cp "out;src/test/resources" dev.staticriot.riotq.v07.V07Test
 ```
 
 Optional Python checks:
@@ -136,6 +138,7 @@ java -cp 'out:src/test/resources' dev.staticriot.riotq.AdversarialTest
 java -cp 'out:src/test/resources' dev.staticriot.riotq.v04.V04Test
 java -cp 'out:src/test/resources' dev.staticriot.riotq.v05.V05Test
 java -cp 'out:src/test/resources' dev.staticriot.riotq.v06.V06Test
+java -cp 'out:src/test/resources' dev.staticriot.riotq.v07.V07Test
 python3 tools/reference_vectors.py --check
 python3 tools/parameter_study.py
 python3 tools/v04_vectors.py --check
@@ -152,7 +155,8 @@ python3 tools/v05_vectors.py --check
 | V04Test | 3,339 | Passed |
 | V05Test | 3,067 | Passed |
 | V06Test | 234 | Passed on Java 21 (provider-dependent) |
-| **Total counted checks** | **9,214** | **Passed in recorded local runs** |
+| V07Test | 129 | Passed on Java 21 |
+| **Total counted checks** | **9,343** | **Passed in recorded local runs (Java 21 + Python)** |
 
 The original and adversarial suites were also reproduced on the maintainer's Windows machine. The supplied v0.4 and v0.5 results record OpenJDK 21.0.12.1 and Python 3.13.5. GitHub Actions is configured for Java 21 and 25; this README does not claim that GitHub CI or the maintainer's v0.4 or v0.5 Windows runs have been verified. Python reference implementations reproduce deterministic public test vectors; this is cross-implementation checking, not independent third-party review.
 
@@ -172,6 +176,9 @@ BPG384: 2240-byte signature, 64-byte public key, 8925 transitions
 BPG384_WIDE: 3360-byte signature, 80-byte public key, 8925 transitions
 Passed 3067 v0.5 checks (not a security proof).
 Passed 234 v0.6 benchmark checks (provider-dependent count; not a security proof).
+Local-only valid-prefix rollback: undetected as expected (no signature attempted).
+Independent checkpoint simulation: rollback, stale clone and failed CAS rejected.
+Passed 129 v0.7 wallet checks (not a security proof).
 ```
 The v0.6 test also prints a small smoke benchmark. Its assertion count is 234 with seven available profiles and 327 with ten; other counts are possible depending on providers. Do not interpret smoke timings as warmed benchmark results.
 
@@ -537,9 +544,103 @@ The standardized ML-DSA/SLH-DSA sizes are specification values, not measured lat
 
 All preceding Java suites and the Python parameter study passed again. V06Test checks percentile arithmetic, allocation sentinel values, deterministic message fixtures, report row counts, valid signing and modified-message rejection through smoke checks, expected signature sizes and payload arithmetic. The counted checks are bookkeeping assertions, not a measure of cryptographic strength. 234 checks passed with seven providers; the total is provider-dependent. Reference logs are in `research/TEST-RESULTS-v0.6.txt`. Java 25, Maven execution, GitHub CI and the maintainer's current checkout have not been verified here. Before many-time wallet research, prioritize formal one-time security analysis and measure authentication-path overhead; do not infer security from speed. All current profiles remain experimental and one-time only.
 
+## v0.7 — Stateful Merkle wallet
+
+### Purpose and scope
+
+RIOT-Q Merkle is an experimental finite-capacity many-time wrapper using BPG384_WIDE for every leaf, SHA-384 for Merkle hashes, and HMAC-SHA384 for deterministic key derivation and journal authentication. Merkle signature architectures and monotonic state management are established concepts (XMSS, LMS), not claims of RIOT-Q originality or standards compliance. Security of the composition depends on the still-unproven underlying one-time scheme, the hash/PRF assumptions, the number of keys and state integrity. No production or real funds.
+
+### Wire format and mathematical specification (RQW1)
+
+All byte sequences below are concatenated; `u8` is a single byte, `i32` a four-byte big-endian signed integer (nonnegative unless stated). `D = ASCII("RQW1")`, `H = SHA-384`, `M(K,x) = HMAC-SHA384(key=K, message=x)`. Heights `h` are 1..8, with capacity `2^h`. A fresh 48-byte random master seed `S` is generated locally. Only BPG384_WIDE is supported by RQW1; other profiles remain accessible via their existing APIs.
+
+- Leaf seed `S_i = M(S, D || 0x04 || u8(h) || i32(i))`.
+- Inside `SpreadSignature.deriveForResearch`, derive `M(S_i, hex(525100074403) || i32(j))`. The first 32 bytes at `j=0` are the v0.5 salt; the full 48 bytes at `j=1..70` are the chain seeds. The v0.5 chain, digest, encoding and public-key commitment format are unchanged. This method deliberately recreates keys from repeated seeds: never use the same derived key twice for signing. The random key-generation API remains available. `destroy()` consumes an in-memory object and best-effort clears its secret arrays.
+- For leaf public key `pk_i` (80 bytes), `L_0[i] = H(D || 0x01 || u8(h) || i32(i) || pk_i)`.
+- For level `l=1..h`, `L_l[j] = H(D || 0x02 || u8(h) || u8(l) || i32(j) || L_(l-1)[2j] || L_(l-1)[2j+1])`.
+- Wallet public key `W = D || u8(h) || L_h[0]` (53 bytes, including format and height).
+- Bound message `D || 0x03 || W || i32(i) || i32(len(message)) || message`. Message length 0..1,048,576 bytes. This binds the wallet and leaf index but is not blockchain-specific transaction or chain-ID binding.
+- Signature `i32(i) || pk_i || ots_signature || sibling_0 || ... || sibling_(h-1)`; `ots_signature` is 3,360 bytes. Each sibling is 48 bytes. `sibling_l = L_l[(i >>> l) XOR 1]`. Verification requires exact lengths, valid magic/height/index, reconstructed root equality and a valid BPG384_WIDE signature on the bound message. Trailing bytes are rejected. Verification is stateless: repeated submission of the same valid message/signature is not prevented; transaction replay protection and leaf-index uniqueness at consensus level are outside this prototype.
+
+| Height | Maximum signatures | Wallet public key (B) | Signature incl. leaf key/path (B) | Total if wallet key also sent (B) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 2 | 53 | 3,492 | 3,545 |
+| 2 | 4 | 53 | 3,540 | 3,593 |
+| 4 | 16 | 53 | 3,636 | 3,689 |
+| 6 | 64 | 53 | 3,732 | 3,785 |
+| 8 | 256 | 53 | 3,828 | 3,881 |
+
+These are exact wire sizes, not security-equivalent comparisons to standardized signatures. Each failed reservation may reduce the actual remaining capacity. Initial generation and reopening regenerate every leaf commitment, cost O(2^h) one-time key generations and keep the public tree in memory. This is intentionally bounded; a scalable tree traversal and wallet migration are future work.
+
+### Persistent state, checkpoint contract and failure model
+
+The directory must be new at creation. `wallet.bin` = `D || u8(h) || u8(mode) || S || root`, 102 bytes; mode is 0 (local-only) or 1 (external checkpoint required). **The seed is plaintext. Do not copy, synchronize, commit, or share wallet directories.** Use disposable synthetic data only. No file permission enforcement, at-rest encryption, secure hardware, seed export/recovery workflow or secure erasure is included. `state.log` begins with `M(S, D || 0x05 || u8(mode) || W || i32(-1))`. A reservation for leaf i appends `i32(i) || M(S, D || 0x06 || u8(mode) || W || i32(i))`. Records are 52 bytes; the valid journal must be contiguous from zero and have an authenticated 48-byte header. All records are validated on opening and before reservation; corrupted, partial, missing or nonsequential journals are rejected. Authentication assumes the seed stays private; a seed compromise destroys this protection and all leaf security.
+
+A JVM-wide monitor serializes cooperating library instances, and an exclusive OS file lock protects the same journal against cooperating processes. The signer validates the local journal, checks the external counter if required, appends the next record, invokes `FileChannel.force(true)`, then calls the external checkpoint's atomic `reserve(W,i)` if enabled. Only after these steps does the signer derive and use the leaf key. It self-verifies before returning. No implicit recovery, retry with the old index, or reset is implemented. An unsuccessful external update leaves the local index burned; any mismatch freezes future signing. If creation is interrupted, the new directory may contain incomplete state and must be abandoned. Filesystem directory-entry durability is platform-dependent; force and advisory locks are not protection against hostile filesystem operations, broken storage, network filesystem semantics, file replacement or power-loss behavior. Actual power-loss tests and cross-process lock stress tests remain pending.
+
+Local-only mode does **not** prevent rollback to a complete earlier valid journal, deletion/restoration of the entire directory, or two copied wallets. The test deliberately demonstrates valid-prefix rollback by reading the old index, without generating a reused signature. In checkpoint mode the application must enroll the wallet key at zero exactly once and use an independently durable, atomic compare-and-increment service shared by every clone and process. `nextIndex(W)` must fail for unknown IDs; `reserve(W, expectedIndex)` must fail unless the counter equals expectedIndex and must persist its increment before returning. Callbacks must not re-enter wallet operations. Never restore the checkpoint together with the wallet. No production backend is included: the test uses an in-memory mock with atomic CAS semantics, which is not independently durable. Real rollback resistance is therefore not established. A mismatched checkpoint or journal requires freezing the wallet, not resetting either side. For background see RFC 8391, RFC 10033 and NIST SP 800-208.
+
+### Java API (synthetic research only)
+
+```java
+import dev.staticriot.riotq.v07.MerkleWallet;
+import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+
+// A fresh disposable directory, outside the Git repository; not a real wallet.
+Path folder = Path.of(System.getProperty("java.io.tmpdir"), "riotq-synthetic-demo-unique");
+byte[] message = "synthetic transaction A".getBytes(StandardCharsets.UTF_8);
+try (var wallet = MerkleWallet.create(folder, 2, false)) {
+    byte[] publicKey = wallet.publicKey();
+    byte[] signature = wallet.sign(message, null); // local-only mode; rollback unsafe
+    System.out.println(MerkleWallet.verify(publicKey, message, signature));
+    System.out.println(wallet.nextIndex(null)); // 1
+}
+try (var wallet = MerkleWallet.open(folder)) {
+    byte[] second = "synthetic transaction B".getBytes(StandardCharsets.UTF_8);
+    byte[] signature = wallet.sign(second, null);
+    System.out.println(MerkleWallet.verify(wallet.publicKey(), second, signature));
+}
+```
+
+Delete the synthetic folder after experimentation, never commit it. The `Checkpoint` interface is intentionally unimplemented for production. A future blockchain test harness must define a canonical transaction representation, network/domain identifiers, replay rules, exhaustion/migration and wallet recovery before integration.
+
+### v0.7 regression results and optimization
+
+`V07Test` passed 129 checks on Java 21. Tests cover a byte-for-byte independent Python public synthetic fixture, derived keys, reopen/continue, concurrent local instances, journal lock contention, exhaustion, corrupted/partial/missing journals, malformed signatures and paths, wrong wallet and message, checkpoint mode enforcement, rollback and stale copies with the simulated checkpoint, and a failed checkpoint CAS. The full recorded Java 21 and Python suite total is 9,343 checks. Counts are not measures of security. Use `py -3 tools/v07_vectors.py --check` or `python3 tools/v07_vectors.py --check` for the additional independent public fixture. JDK 25 and Maven execution were not available locally for v0.7; GitHub CI is tests-only. Logs: `research/TEST-RESULTS-v0.7.txt`.
+
+The v0.5 `SpreadSignature.chain` implementation now uses two fixed digest buffers instead of allocating a fresh block every transition. Old v0.5 vectors pass unchanged; the other profile implementations are unchanged. Two sequential 100-sample, 20-warmup benchmark runs on the same OpenJDK 21 host with 512 MiB fixed heap compare original and modified implementations. CSV and environment records: `research/v07-before/` and `research/v07-after/`. The v0.6 harness still measures raw one-time operations, not the new filesystem or wallet wrapper.
+
+| Profile | Median keygen allocations before → after (B) | Median verify allocations before → after (B) | Verify allocation reduction |
+| --- | ---: | ---: | ---: |
+| BCS384 | 640,792 → 31,208 | 858,008 → 553,408 | 35.5% |
+| BPG384 | 896,552 → 43,128 | 970,864 → 544,824 | 43.9% |
+| BPG384_WIDE | 1,194,648 → 56,744 | 1,117,360 → 550,784 | 50.7% |
+
+These are allocated bytes, not peak memory. Median verification timings changed from 1.182 to 1.181 ms, 1.571 to 1.534 ms, and 2.747 to 2.585 ms, respectively. Timing gains are exploratory, not statistically established. Separate wallet signing benchmarks must include disk reservation, leaf derivation, OTS key generation, self-verification and optional checkpoint latency.
+
+### Maintainer Windows JDK 25 benchmark (v0.6)
+
+The original supplied `environment.txt`, `samples.csv`, and `summary.csv` are archived in `research/v06-windows-jdk25/`. Windows 11, Eclipse Adoptium 25.0.5.1+2-LTS, 12 available processors, 20 warmups and 100 samples per profile, 256-byte messages. Verified 1,000 unique sample rows and all summary timing percentiles and allocation medians against raw samples. This is the maintainer's earlier v0.6 result, not a v0.7 benchmark.
+
+| Profile | Keygen p50 (ms) | Sign p50 (ms) | Verify p50 (ms) |
+| --- | ---: | ---: | ---: |
+| PMCS-v1 | 3.717 | 1.827 | 1.824 |
+| CS384 | 2.368 | 1.378 | 1.317 |
+| PG384 | 3.308 | 1.795 | 1.774 |
+| BCS384 | 2.396 | 1.364 | 1.327 |
+| BPG384 | 3.327 | 1.809 | 1.808 |
+| BPG384_WIDE | 5.719 | 3.009 | 2.987 |
+| Ed25519 | 0.471 | 0.800 | 0.862 |
+| ML-DSA-44 | 0.169 | 0.376 | 0.127 |
+| ML-DSA-65 | 0.219 | 0.495 | 0.194 |
+| ML-DSA-87 | 0.313 | 0.773 | 0.310 |
+
+ML-DSA outperformed the current RIOT-Q prototypes on this machine. Public keys for JCA algorithms in the raw CSV use SPKI encoding. Do not infer security equivalence or compare different environments as controlled speedups.
+
 ## Security and limitations
 
-**Never use these signatures with actual funds or live transactions.** Current key objects are one-time only. In-memory synchronization cannot prevent key duplication, state rollback, crash recovery or backup restoration. No durable key store, private-key serialization, chain identifier binding, replay protection, address format, consensus integration or side-channel hardening has been implemented. JVM memory erasure is best effort. SHA-384 message digests do not establish 128-bit overall quantum security. Most profiles still have 256-bit chain and commitment outputs; BPG384_WIDE uses 384-bit outputs, but no complete reduction exists for any profile.
+**Never use these signatures with actual funds or live transactions.** The underlying one-time profiles remain one-time only. The v0.7 experimental wallet persists reservations and supports an independent checkpoint interface, but its master seed is stored in plaintext. Local-only mode cannot detect valid-prefix rollback or copies; the checkpoint implementation must be independently durable and shared across all instances, and no such backend is supplied. No production key store, chain identifier binding, protocol-level replay protection, address format, consensus integration or side-channel hardening is provided. JVM memory erasure is best effort. SHA-384 message digests do not establish 128-bit overall quantum security. Most profiles still have 256-bit chain and commitment outputs; BPG384_WIDE uses 384-bit outputs, but no complete reduction exists for any profile or the wrapper.
 
 The security goal is one-time existential unforgeability under chosen-message attack (EUF-1-CMA), extended with a precisely defined quantum adversarial model. Encoding properties and functional tests do not establish this goal. No profile has been standardized or independently audited.
 
@@ -554,15 +655,16 @@ Report findings with synthetic examples and public test vectors. If GitHub priva
 | v0.3 | Exact antichain capacity study, digest-width analysis, theoretical size/cost limits and 132 enumeration checks; no wire-format changes | Research delivered |
 | v0.4 | CS384 and PG384, exact central-rank encoding, SHA-384 message digests, independent fixtures, 3,339 new checks, documented encoding bias | Research delivered; local Java 21 run recorded |
 | v0.5 | Rank spreading, exact prefix-distribution analysis, BCS384/BPG384/wide profiles, 3,067 new checks, refined security model | Research delivered; local Java 21 run recorded |
-| v0.6 | Reproducible benchmark harness, CSV reports, optional JCA baselines, payload model, Maven update and 234 benchmark checks | Research delivered; local Java 21 run recorded |
+| v0.6 | Reproducible benchmark harness, CSV reports, optional JCA baselines, payload model, Maven update and 234 benchmark checks | Java 21 and maintainer JDK 25 benchmark runs recorded |
+| v0.7 | Merkle wallet, seed derivation, persistent reservation journal, external checkpoint interface, Python fixture, compatible buffer optimization, 129 checks | Research delivered; Java 21 validated |
 
 ## Roadmap
 
 | Version | Planned research milestone |
 | --- | --- |
 | v0.5 | Rank-spread encoding and security-model refinement (delivered); adversarial analysis remains ongoing |
-| v0.6 | Reproducible performance and resource-use benchmarks (delivered); JDK 25 ML-DSA measurements pending |
-| v0.7 | Investigate many-time signatures and durable state architecture, conditional on primitive security |
+| v0.6 | Reproducible performance and resource-use benchmarks (delivered); JDK 25 ML-DSA measurements supplied by maintainer |
+| v0.7 | Finite-capacity Merkle wallet and durable reservation prototype (delivered); formal primitive security and real checkpoint backend pending |
 | v0.8 | Isolated test-chain / synthetic wallet integration, conditional on previous results |
 | v0.9 | Scientific whitepaper, prior-art assessment and independent peer review |
 | v1.0 | Potential release candidate only if the security evidence justifies it |
@@ -571,7 +673,15 @@ The roadmap may change in response to cryptanalysis. Rejecting a weak candidate 
 
 ### Publishing updates (GitHub Desktop)
 
-Extract the update into the existing repository root. Replace the root README with the consolidated version; the update does not replace existing Java profiles or remove historical documents. In GitHub Desktop, review Changes (exclude `out/` and `target/`), commit to the current branch and click Push origin. Suggested v0.6 summary: `RIOT-Q v0.6 - Performance benchmarks and comparison framework`. Build with Maven package, verify tests, then manually publish the JAR on GitHub Releases as a pre-release. No automated publishing, tagging or release creation is configured. The updated existing CI workflow runs tests only. No Git CLI is required. GitHub's Security tab may continue to use an existing `SECURITY.md`; its warning remains valid. The README is the central release documentation.
+Extract the update into the existing repository root. Replace the root README with the consolidated version; the update replaces SpreadSignature.java with a compatible optimized implementation and adds the wallet; historical documents are not automatically removed. In GitHub Desktop, review Changes (exclude `out/` and `target/`), commit to the current branch and click Push origin. Suggested v0.6 summary: `RIOT-Q v0.7 - Stateful Merkle wallet and allocation optimization`. Build with Maven package, verify tests, then manually publish the JAR on GitHub Releases as a pre-release. No automated publishing, tagging or release creation is configured. The updated existing CI workflow runs tests only. No Git CLI is required. After a successful Maven package, generate the checksum manually in PowerShell from the repository root:
+
+```powershell
+$file = "target\riot-q-research-0.7.0-alpha.jar"
+$hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+"$hash  riot-q-research-0.7.0-alpha.jar" | Set-Content target\SHA256SUMS.txt -Encoding ASCII
+```
+
+Attach the JAR and checksum to a manual pre-release tagged `v0.7.0-alpha`; a checksum is integrity verification, not publisher authentication. Do not publish wallet state or compiled output in the source repository. GitHub's Security tab uses a short `SECURITY.md` pointing to the README. No separate release documentation is added. The README is the central release documentation.
 
 ## Contributing and license
 
@@ -588,6 +698,7 @@ These sources provide context and prior art, not endorsement of RIOT-Q.
 - [Revisiting the Constant-sum Winternitz One-time Signature with Applications to SPHINCS+ and XMSS](https://eprint.iacr.org/2023/850).
 - [NIST SP 800-208 — Recommendation for Stateful Hash-Based Signature Schemes](https://csrc.nist.gov/pubs/sp/800/208/final).
 - [RFC 8391 — XMSS](https://www.rfc-editor.org/rfc/rfc8391).
+- [RFC 10033 — Hash-Based Signatures: State and Backup Management](https://www.rfc-editor.org/info/rfc10033/).
 - [NIST FIPS 204 — Module-Lattice-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/204/final).
 - [Java 25 Security Standard Algorithm Names](https://docs.oracle.com/en/java/javase/25/docs/specs/security/standard-names.html).
 - [NIST FIPS 205 — Stateless Hash-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/205/final).
