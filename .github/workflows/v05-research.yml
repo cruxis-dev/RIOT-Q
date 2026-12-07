@@ -1,0 +1,27 @@
+name: RIOT-Q v0.5 research
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        java: ['21', '25']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/v05_vectors.py --check
+      - run: |
+          mkdir -p out
+          javac -d out $(find src/main/java src/test/java -name '*.java')
+          java -cp 'out:src/test/resources' dev.staticriot.riotq.SelfTest
+          java -cp 'out:src/test/resources' dev.staticriot.riotq.AdversarialTest
+          java -cp 'out:src/test/resources' dev.staticriot.riotq.v04.V04Test
+          java -cp 'out:src/test/resources' dev.staticriot.riotq.v05.V05Test
