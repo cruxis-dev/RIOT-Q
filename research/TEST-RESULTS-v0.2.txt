@@ -1,0 +1,6 @@
+Passed 2280 checks (not a security proof).
+Passed 162 adversarial assertions (includes expected key-reuse vulnerability; not a security proof).
+Synthetic reuse fixture: 16 exposures, 22 target candidates.
+Independent reference: fixture reproduced exactly
+reuse_exposures=16
+reuse_attempts=22
