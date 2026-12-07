@@ -1,1 +1,0 @@
-  riot-q-research-0.8.0-alpha.jar

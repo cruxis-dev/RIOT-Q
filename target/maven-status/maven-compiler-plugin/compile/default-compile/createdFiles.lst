@@ -1,6 +1,8 @@
 dev\staticriot\riotq\v08\TestChain$Account.class
 dev\staticriot\riotq\v04\ResearchSignature$OneTimeKey.class
+dev\staticriot\riotq\v08\TestChain$Commit.class
 dev\staticriot\riotq\v05\SpreadSignature$Profile.class
+dev\staticriot\riotq\v07\FileCheckpoint.class
 dev\staticriot\riotq\v04\ResearchSignature$Profile.class
 dev\staticriot\riotq\v08\TestChain.class
 dev\staticriot\riotq\RiotQ.class
@@ -14,3 +16,4 @@ dev\staticriot\riotq\v05\SpreadSignature.class
 dev\staticriot\riotq\RiotQ$OneTimeKey.class
 dev\staticriot\riotq\v05\SpreadEncoding.class
 dev\staticriot\riotq\v08\TestChain$Block.class
+dev\staticriot\riotq\v08\PersistentChain.class

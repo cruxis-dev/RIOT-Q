@@ -7,8 +7,11 @@ dev\staticriot\riotq\v08\ChainBenchmark.class
 dev\staticriot\riotq\v07\MerkleValidation.class
 dev\staticriot\riotq\v06\Benchmark$Verifier.class
 dev\staticriot\riotq\v06\Benchmark$FreshKey.class
+dev\staticriot\riotq\v081\HardeningBenchmark.class
 dev\staticriot\riotq\v06\Benchmark$Factory.class
 dev\staticriot\riotq\v06\Benchmark$Sample.class
+dev\staticriot\riotq\v081\V081Test.class
+dev\staticriot\riotq\v081\V081Test$Action.class
 dev\staticriot\riotq\v06\Benchmark.class
 dev\staticriot\riotq\v07\V07Test.class
 dev\staticriot\riotq\AdversarialTest.class

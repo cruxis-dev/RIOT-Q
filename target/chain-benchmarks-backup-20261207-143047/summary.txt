@@ -1,9 +1,0 @@
-transactions=100
-block_bytes=400612
-sign_total_ns=1878337800
-parse_ns=627500
-apply_ns=284417400
-apply_tx_per_second=351.596
-final_sender_balance=0
-final_receiver_balance=100
-result=PASS
