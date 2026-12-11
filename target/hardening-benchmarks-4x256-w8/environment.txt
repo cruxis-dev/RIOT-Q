@@ -1,5 +1,0 @@
-java=25.0.5.1
-os=Windows 11
-processors=12
-max_heap=536870912
-mode=offline; new worker pool per block; local file checkpoint; five paired reopen samples, one warmup; no dedicated block warmup

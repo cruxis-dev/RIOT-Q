@@ -1,0 +1,1 @@
+5192ddf1e5f787faa83fa4822adccf55a5b58141d0c5ab63b152f7a3ca449c5d  riot-q-research-0.8.1-alpha.jar
